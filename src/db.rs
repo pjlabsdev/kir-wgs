@@ -1,0 +1,258 @@
+//! Reference package of kir-wgs, built on the user's machine from the IPD-KIR `kir.dat`
+//! (`kir-wgs build-db kir.dat OUTDIR`; the IPD-KIR data are CC BY-ND and are not shipped).
+//!
+//! - every allele as a full gene sequence: its own genomic sequence, or, for alleles known only
+//!   as coding sequence, its exons placed into the nearest genomic allele of the same gene
+//!   ("backbone"); the exon intervals on that sequence are kept
+//! - per gene the 31-mers that every genomic allele of the gene has and no allele of another gene
+//!   has (copy number)
+//! - the 31-mers of the two flanks of the KIR region (GRCh38, one copy per haplotype in every
+//!   assembly checked): the depth of two copies
+use crate::kirdb;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
+
+pub const K: usize = 31;
+/// share of a gene's genomic alleles that must contain a 31-mer for it to count for copy number
+pub const CN_SHARE: f64 = 0.9;
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Allele {
+    pub name: String,
+    pub gene: String,
+    pub seq: String,
+    /// own genomic sequence (false: exons in a backbone)
+    pub genomic: bool,
+    pub backbone: Option<String>,
+    /// (exon number, start, end) on seq, 0-based half open; only the exons the entry has
+    pub exons: Vec<(u32, usize, usize)>,
+    pub cds: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Db {
+    pub schema: String,
+    pub release: String,
+    pub genes: Vec<String>,
+    pub alleles: Vec<Allele>,
+    /// copy-number groups: one gene, or genes too alike to count apart (KIR2DL5A and B)
+    pub cn_groups: Vec<String>,
+    /// per copy-number group: canonical 31-mers for copy number
+    pub cn_kmers: Vec<Vec<u64>>,
+    /// canonical 31-mers of the flanks (two copies)
+    pub flank_kmers: Vec<u64>,
+}
+
+pub const SCHEMA: &str = "kir-wgs.db.v1";
+
+/// copy-number group of a gene: KIR2DL5A and KIR2DL5B differ by few sites and have almost no
+/// 31-mer of their own (15 for 2DL5B in IPD-KIR 2.15.0, all upstream of the gene body), so their
+/// copies are counted together and the alleles tell A from B
+pub fn cn_group(gene: &str) -> &str {
+    match gene {
+        "KIR2DL5A" | "KIR2DL5B" => "KIR2DL5",
+        g => g,
+    }
+}
+
+pub fn enc(c: u8) -> Option<u64> {
+    match c {
+        b'A' | b'a' => Some(0),
+        b'C' | b'c' => Some(1),
+        b'G' | b'g' => Some(2),
+        b'T' | b't' => Some(3),
+        _ => None,
+    }
+}
+
+/// canonical 31-mers of a sequence, in order (None where an N is in the window)
+pub fn kmers(s: &[u8], mut f: impl FnMut(usize, u64)) {
+    let mask = (1u64 << (2 * K)) - 1;
+    let (mut fw, mut rc, mut n) = (0u64, 0u64, 0usize);
+    for (i, &c) in s.iter().enumerate() {
+        match enc(c) {
+            Some(v) => {
+                fw = (fw << 2 | v) & mask;
+                rc = rc >> 2 | (3 - v) << (2 * (K - 1));
+                n += 1;
+                if n >= K {
+                    f(i + 1 - K, fw.min(rc));
+                }
+            }
+            None => n = 0,
+        }
+    }
+}
+
+pub fn flank_seqs() -> Vec<(String, Vec<u8>)> {
+    let text = include_str!("../data/flank_grch38.fa");
+    let mut v: Vec<(String, Vec<u8>)> = vec![];
+    for l in text.lines() {
+        if let Some(h) = l.strip_prefix('>') {
+            v.push((h.split_whitespace().next().unwrap().to_string(), vec![]));
+        } else if let Some(x) = v.last_mut() {
+            x.1.extend_from_slice(l.trim().as_bytes());
+        }
+    }
+    v
+}
+
+/// edit distance within a band of w; None when the lengths differ by more than w
+pub fn band_ed(a: &[u8], b: &[u8], w: usize) -> Option<u32> {
+    let (n, m) = (a.len(), b.len());
+    if n.abs_diff(m) > w {
+        return None;
+    }
+    const INF: u32 = u32::MAX / 2;
+    let width = 2 * w + 1;
+    let mut prev = vec![INF; width];
+    let mut cur = vec![INF; width];
+    for j in 0..=w.min(m) {
+        prev[j + w] = j as u32;
+    }
+    for i in 1..=n {
+        cur.iter_mut().for_each(|x| *x = INF);
+        let lo = i.saturating_sub(w);
+        let hi = (i + w).min(m);
+        for j in lo..=hi {
+            let k = j + w - i;
+            let mut best = INF;
+            if j == 0 {
+                best = i as u32;
+            } else {
+                best = best.min(prev[k] + (a[i - 1] != b[j - 1]) as u32);
+                if k > 0 {
+                    best = best.min(cur[k - 1] + 1);
+                }
+            }
+            if k + 1 < width {
+                best = best.min(prev[k + 1] + 1);
+            }
+            cur[k] = best;
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    let v = prev[m + w - n];
+    (v < INF).then_some(v)
+}
+
+pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
+    let kd = kirdb::read(dat)?;
+    let src: Vec<&kirdb::Allele> = kd.alleles.iter().filter(|a| !a.cds.is_empty() && !a.gene.is_empty()).collect();
+    let mut genes: Vec<String> = src.iter().map(|a| a.gene.clone()).collect();
+    genes.sort();
+    genes.dedup();
+    // backbones: for an allele without introns the genomic allele of its gene with the nearest CDS
+    let gen_by_gene: Vec<Vec<&kirdb::Allele>> = genes.iter().map(|g| src.iter().copied().filter(|a| &a.gene == g && a.genomic).collect()).collect();
+    let alleles: Vec<Allele> = src
+        .par_iter()
+        .map(|a| {
+            let cds = a.cds_seq();
+            let ex: Vec<(u32, usize, usize)> = a.exons.iter().map(|e| (e.num, e.st, e.en)).collect();
+            if a.genomic {
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, cds: String::from_utf8(cds).unwrap() };
+            }
+            let gi = genes.iter().position(|g| g == &a.gene).unwrap();
+            // nearest genomic allele by CDS (ties: first in file order)
+            let mut best: Option<(u32, &kirdb::Allele)> = None;
+            for b in &gen_by_gene[gi] {
+                let d = band_ed(&cds, &b.cds_seq(), 60).unwrap_or(u32::MAX - 1);
+                if best.map_or(true, |x| d < x.0) {
+                    best = Some((d, b));
+                }
+            }
+            let Some((_, bb)) = best else {
+                // a gene without any genomic allele: keep the coding sequence itself
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, cds: String::from_utf8(cds).unwrap() };
+            };
+            // place every exon the entry has into the backbone's exon of the same number
+            let mut seq: Vec<u8> = vec![];
+            let mut exons = vec![];
+            let mut pos = 0;
+            let mut bex: Vec<&kirdb::Exon> = bb.exons.iter().collect();
+            bex.sort_by_key(|e| e.st);
+            for e in bex {
+                seq.extend_from_slice(&bb.seq[pos..e.st]);
+                let st = seq.len();
+                match a.exons.iter().find(|x| x.num == e.num && x.en <= a.seq.len()) {
+                    Some(x) => {
+                        seq.extend_from_slice(&a.seq[x.st..x.en]);
+                        exons.push((e.num, st, seq.len()));
+                    }
+                    None => seq.extend_from_slice(&bb.seq[e.st..e.en]),
+                }
+                pos = e.en;
+            }
+            seq.extend_from_slice(&bb.seq[pos..]);
+            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, cds: String::from_utf8(cds).unwrap() }
+        })
+        .collect();
+    // copy-number 31-mers
+    let mut cn_groups: Vec<String> = genes.iter().map(|g| cn_group(g).to_string()).collect();
+    cn_groups.dedup();
+    let mut owner: ahash::AHashMap<u64, u32> = ahash::AHashMap::new(); // k-mer -> bit set of groups (u32: <= 32)
+    for a in &alleles {
+        let gi = cn_groups.iter().position(|g| g == cn_group(&a.gene)).unwrap();
+        kmers(a.seq.as_bytes(), |_, k| {
+            *owner.entry(k).or_insert(0) |= 1 << gi;
+        });
+    }
+    let flank = flank_seqs();
+    let mut flank_k: Vec<u64> = vec![];
+    for (_, s) in &flank {
+        kmers(s, |_, k| flank_k.push(k));
+    }
+    let fset: ahash::AHashSet<u64> = flank_k.iter().copied().collect();
+    let mut cn_kmers = vec![];
+    for (gi, grp) in cn_groups.iter().enumerate() {
+        let gal: Vec<&Allele> = alleles.iter().filter(|a| a.genomic && cn_group(&a.gene) == grp).collect();
+        let mut cnt: ahash::AHashMap<u64, u32> = ahash::AHashMap::new();
+        for a in &gal {
+            let mut seen = ahash::AHashSet::new();
+            // only the gene body (first exon to last exon): the flanking parts of the genomic
+            // entries differ in length and can reach into the promoter of the next gene
+            // (HG00438: 15 KIR2DL5B 31-mers lie just upstream of KIR3DP1)
+            let st = a.exons.iter().map(|e| e.1).min().unwrap_or(0);
+            let en = a.exons.iter().map(|e| e.2).max().unwrap_or(a.seq.len());
+            kmers(&a.seq.as_bytes()[st..en], |_, k| {
+                if seen.insert(k) {
+                    *cnt.entry(k).or_insert(0) += 1;
+                }
+            });
+        }
+        let need = (gal.len() as f64 * CN_SHARE).ceil() as u32;
+        let mut v: Vec<u64> = cnt.into_iter().filter(|&(k, c)| c >= need.max(1) && owner[&k] == 1 << gi && !fset.contains(&k)).map(|(k, _)| k).collect();
+        v.sort();
+        cn_kmers.push(v);
+    }
+    // flank k-mers that occur once in the flanks and nowhere in the KIR alleles
+    let mut fc: ahash::AHashMap<u64, u32> = ahash::AHashMap::new();
+    for &k in &flank_k {
+        *fc.entry(k).or_insert(0) += 1;
+    }
+    let mut flank_kmers: Vec<u64> = fc.into_iter().filter(|&(k, c)| c == 1 && !owner.contains_key(&k)).map(|(k, _)| k).collect();
+    flank_kmers.sort();
+    let db = Db { schema: SCHEMA.into(), release: kd.release.clone(), genes, alleles, cn_groups, cn_kmers, flank_kmers };
+    std::fs::create_dir_all(outdir).map_err(|e| format!("{outdir}: {e}"))?;
+    let path = format!("{outdir}/kirdb.json.gz");
+    let tmp = format!("{path}.tmp");
+    let f = std::fs::File::create(&tmp).map_err(|e| format!("{tmp}: {e}"))?;
+    let mut z = flate2::write::GzEncoder::new(std::io::BufWriter::new(f), flate2::Compression::new(6));
+    serde_json::to_writer(&mut z, &db).map_err(|e| e.to_string())?;
+    z.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub fn load(dir: &str) -> Result<Db, String> {
+    let path = if dir.ends_with(".json.gz") { dir.to_string() } else { format!("{dir}/kirdb.json.gz") };
+    let f = std::fs::File::open(&path).map_err(|e| format!("{path}: {e}"))?;
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(std::io::BufReader::new(f)).read_to_string(&mut s).map_err(|e| format!("{path}: {e}"))?;
+    let db: Db = serde_json::from_str(&s).map_err(|e| format!("{path}: {e}"))?;
+    if db.schema != SCHEMA {
+        return Err(format!("{path}: database schema {} (this program reads {SCHEMA}); build it again with kir-wgs build-db", db.schema));
+    }
+    Ok(db)
+}

@@ -1,0 +1,274 @@
+//! Alleles of every gene copy. Every kept read pair is aligned to every allele (summed mate edit
+//! distance, src/kern.rs); a pair belongs to the genes whose best allele explains it best. The
+//! genotype is the set of alleles, as many per copy-number group as it has copies, that explains
+//! all pairs best under one mixture over all copies of all genes (coordinate ascent).
+use crate::cn::GeneCn;
+use crate::db::{cn_group, Db};
+use crate::reads::Pair;
+use rayon::prelude::*;
+use serde::Serialize;
+
+/// log-likelihood cost of one edit (sequencing error rate about 1 %)
+pub const LAMBDA: f64 = 4.6;
+/// a pair counts for a gene when its best allele there is at most this many edits worse than its best allele anywhere
+pub const GENE_SLACK: u16 = 0;
+/// a pair is aligned to all alleles of a group when the group's best representative is at most this
+/// many edits worse than the best representative overall
+pub const REP_SLACK: u16 = 3;
+/// pairs with more edits than this to every allele are not used
+pub const MAX_PAIR_ED: u16 = 16;
+/// flank kept around the gene body of every allele: alleles differ in how much flanking sequence
+/// IPD-KIR has, and a read beyond the end of the shorter ones must not count against them
+pub const BODY_PAD: usize = 60;
+/// background probability of a pair under no copy (reads from elsewhere), as edits (KIR_FLOOR, default 6):
+/// it caps what one pair can add for an allele; at 14 a few pairs from elsewhere with 11 edits to
+/// KIR3DP1*001 (exon 2, which KIR3DP1*003 lacks) outweighed 77 pairs for *003 (HG00438)
+pub fn floor_ed() -> f64 {
+    std::env::var("KIR_FLOOR").ok().and_then(|v| v.parse().ok()).unwrap_or(6.0)
+}
+
+#[derive(Serialize, Clone)]
+pub struct Copy {
+    pub group: String,
+    pub allele: String,
+    /// alleles that explain the reads equally well in place of this one
+    pub equal: Vec<String>,
+}
+
+pub struct Typing {
+    pub copies: Vec<Copy>,
+    pub pairs_used: usize,
+}
+
+const UNAL: u16 = 999;
+
+/// weight of edits outside the exons (KIR_INTRON_W, default 0.125)
+fn intron_weight() -> f32 {
+    std::env::var("KIR_INTRON_W").ok().and_then(|v| v.parse().ok()).unwrap_or(0.125)
+}
+
+/// pairs x sequences: summed mate edits, a mate without alignment costs 4; empty row when no mate
+/// aligns anywhere, u16::MAX where neither mate aligns. Identical sequences are aligned once.
+fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>]) -> Vec<Vec<u16>> {
+    let mut uniq: Vec<&[u8]> = vec![];
+    let mut at: ahash::AHashMap<&[u8], usize> = ahash::AHashMap::new();
+    let map: Vec<usize> = seqs
+        .iter()
+        .map(|s| {
+            *at.entry(s.as_slice()).or_insert_with(|| {
+                uniq.push(s.as_slice());
+                uniq.len() - 1
+            })
+        })
+        .collect();
+    let raw = crate::kern::raw(mates, &uniq);
+    let nu = uniq.len();
+    (0..mates.len())
+        .into_par_iter()
+        .map(|r| {
+            let row = &raw[r * nu..(r + 1) * nu];
+            // v / 999 mates without alignment, each costs 4 (a mate beyond the gene body of every allele
+            // costs the same everywhere); both mates without alignment: the pair says nothing there
+            if row.iter().all(|&v| v / UNAL >= 2) {
+                return vec![];
+            }
+            map.iter().map(|&u| row[u]).map(|v| if v / UNAL >= 2 { u16::MAX } else { v % UNAL + 4 * (v / UNAL) }).collect()
+        })
+        .collect()
+}
+
+pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typing {
+    // allele sequences trimmed to the gene body, and the same with every base outside the exons
+    // the entry has set to N (matches anything): the exon-only view decides between alleles known
+    // only by their coding sequence (whose introns are the backbone's) and genomic ones
+    let mut seqs: Vec<Vec<u8>> = vec![];
+    let mut masked: Vec<Vec<u8>> = vec![];
+    for a in &db.alleles {
+        let b = a.seq.as_bytes();
+        let st = a.exons.iter().map(|e| e.1).min().unwrap_or(0).saturating_sub(BODY_PAD);
+        let en = (a.exons.iter().map(|e| e.2).max().unwrap_or(b.len()) + BODY_PAD).min(b.len());
+        seqs.push(b[st..en].to_vec());
+        let mut m = vec![b'N'; en - st];
+        for e in &a.exons {
+            for p in e.1.max(st)..e.2.min(en) {
+                m[p - st] = b[p];
+            }
+        }
+        masked.push(m);
+    }
+    let mates: Vec<[&[u8]; 2]> = pairs.iter().map(|p| [p.seq[0].as_slice(), p.seq[1].as_slice()]).collect();
+    let t = std::time::Instant::now();
+    let iw = intron_weight();
+    let groups: Vec<String> = db.cn_groups.clone();
+    let gof: Vec<usize> = db.alleles.iter().map(|a| groups.iter().position(|g| g == cn_group(&a.gene)).unwrap()).collect();
+    let ng = groups.len();
+    let na = seqs.len();
+    let cand: Vec<Vec<usize>> = (0..ng).map(|g| (0..na).filter(|&a| gof[a] == g).collect()).collect();
+    // step 1: every pair against one allele per protein (3-digit) group, genomic ones first; a pair
+    // goes on to the groups whose best representative is within REP_SLACK edits of its best overall
+    let mut reps: Vec<usize> = vec![];
+    {
+        let mut seen: ahash::AHashSet<String> = ahash::AHashSet::new();
+        let mut order: Vec<usize> = (0..na).collect();
+        order.sort_by_key(|&a| (!db.alleles[a].genomic, std::cmp::Reverse(seqs[a].len()), a));
+        for a in order {
+            if seen.insert(crate::kirdb::field(&db.alleles[a].name, 1)) {
+                reps.push(a);
+            }
+        }
+        reps.sort();
+    }
+    let rep_seqs: Vec<Vec<u8>> = reps.iter().map(|&a| seqs[a].clone()).collect();
+    let rr = rows_of(&mates, &rep_seqs);
+    let mut pre: Vec<Vec<usize>> = vec![vec![]; ng];
+    for (r, row) in rr.iter().enumerate() {
+        if row.is_empty() {
+            continue;
+        }
+        let mut best = vec![u16::MAX; ng];
+        for (k, &v) in row.iter().enumerate() {
+            let g = gof[reps[k]];
+            best[g] = best[g].min(v);
+        }
+        let m = *best.iter().min().unwrap();
+        if m == u16::MAX || m > MAX_PAIR_ED + REP_SLACK {
+            continue;
+        }
+        for g in 0..ng {
+            if best[g] <= m.saturating_add(REP_SLACK) {
+                pre[g].push(r);
+            }
+        }
+    }
+    log(format!("representatives: {} pairs x {} alleles in {:.1} s", pairs.len(), reps.len(), t.elapsed().as_secs_f64()));
+    // step 2: per group, its candidate pairs against all its alleles (whole sequence and exons only)
+    let per: Vec<(Vec<Vec<u16>>, Vec<Vec<u16>>)> = (0..ng)
+        .map(|g| {
+            if pre[g].is_empty() {
+                return (vec![], vec![]);
+            }
+            let m: Vec<[&[u8]; 2]> = pre[g].iter().map(|&r| mates[r]).collect();
+            let fs: Vec<Vec<u8>> = cand[g].iter().map(|&a| seqs[a].clone()).collect();
+            let ms: Vec<Vec<u8>> = cand[g].iter().map(|&a| masked[a].clone()).collect();
+            (rows_of(&m, &fs), rows_of(&m, &ms))
+        })
+        .collect();
+    log(format!("edit matrices per group in {:.1} s", t.elapsed().as_secs_f64()));
+    // best whole-sequence cost of every pair in every group it reached
+    let mut best: Vec<Vec<(usize, usize, u16)>> = vec![vec![]; pairs.len()]; // (group, row in pre[g], best)
+    for g in 0..ng {
+        for (k, &r) in pre[g].iter().enumerate() {
+            let row = &per[g].0[k];
+            if row.is_empty() {
+                continue;
+            }
+            best[r].push((g, k, *row.iter().min().unwrap()));
+        }
+    }
+    // pair -> groups it belongs to; its costs there: exon edits plus a share of the edits elsewhere
+    let mut members: Vec<Vec<usize>> = vec![vec![]; ng];
+    let mut mrow: Vec<Vec<Vec<f32>>> = vec![vec![]; ng];
+    let mut used = 0;
+    for (r, b) in best.iter().enumerate() {
+        let Some(m) = b.iter().map(|x| x.2).min() else { continue };
+        if m > MAX_PAIR_ED {
+            continue;
+        }
+        used += 1;
+        for &(g, k, v) in b {
+            if v <= m + GENE_SLACK {
+                let (f, x) = (&per[g].0[k], &per[g].1[k]);
+                members[g].push(r);
+                mrow[g].push(
+                    (0..f.len())
+                        .map(|j| {
+                            if f[j] == u16::MAX {
+                                return f32::INFINITY;
+                            }
+                            let e = if x.is_empty() || x[j] == u16::MAX { f[j] } else { x[j].min(f[j]) };
+                            e as f32 + iw * (f[j] - e) as f32
+                        })
+                        .collect(),
+                );
+            }
+        }
+    }
+    // KIR_DEBUG="A1,A2" (same group): costs of the pairs where the two alleles differ
+    if let Ok(v) = std::env::var("KIR_DEBUG") {
+        let ix: Vec<usize> = v.split(',').filter_map(|n| db.alleles.iter().position(|a| a.name == n)).collect();
+        if ix.len() == 2 && gof[ix[0]] == gof[ix[1]] {
+            let g = gof[ix[0]];
+            let j0 = cand[g].iter().position(|&a| a == ix[0]).unwrap();
+            let j1 = cand[g].iter().position(|&a| a == ix[1]).unwrap();
+            for (k, &r) in members[g].iter().enumerate() {
+                let (x, y) = (mrow[g][k][j0], mrow[g][k][j1]);
+                if x != y {
+                    let gs = (0..ng).filter(|&h| members[h].contains(&r)).map(|h| groups[h].as_str()).collect::<Vec<_>>().join(",");
+                    eprintln!("dbg\t{}\t{x}\t{y}\t{gs}", pairs[r].name);
+                }
+            }
+        }
+    }
+    // slots: one per copy
+    let mut slots: Vec<(usize, usize)> = vec![]; // (group, index in cand[g])
+    // e[r] = sum over slots of exp(-lambda * cost)
+    let floor = (-LAMBDA * floor_ed()).exp();
+    let mut e = vec![0f64; pairs.len()];
+    let w = |g: usize, k: usize, j: usize| -> f64 { (-LAMBDA * mrow[g][k][j] as f64).exp() };
+    let gain = |e: &Vec<f64>, g: usize, old: Option<usize>, new: usize| -> f64 {
+        members[g]
+            .iter()
+            .enumerate()
+            .map(|(k, &r)| {
+                let cur = e[r] + floor;
+                let nxt = cur - old.map_or(0.0, |o| w(g, k, o)) + w(g, k, new);
+                nxt.ln() - cur.ln()
+            })
+            .sum()
+    };
+    let pick = |e: &Vec<f64>, g: usize, old: Option<usize>| -> (f64, usize) {
+        (0..cand[g].len()).into_par_iter().map(|j| (gain(e, g, old, j), j)).reduce(|| (f64::MIN, usize::MAX), |x, y| if y.0 > x.0 || (y.0 == x.0 && y.1 < x.1) { y } else { x })
+    };
+    // greedy start: each copy the allele with the largest gain
+    for c in cn.iter() {
+        let g = groups.iter().position(|x| x == &c.gene).unwrap();
+        for _ in 0..c.copies {
+            if cand[g].is_empty() {
+                break;
+            }
+            let (_, j) = pick(&e, g, None);
+            for (k, &r) in members[g].iter().enumerate() {
+                e[r] += w(g, k, j);
+            }
+            slots.push((g, j));
+        }
+    }
+    // coordinate ascent: replace one copy at a time while the fit improves
+    for _sweep in 0..4 {
+        let mut changed = false;
+        for s in 0..slots.len() {
+            let (g, old) = slots[s];
+            let (v, j) = pick(&e, g, Some(old));
+            if j != old && v > 1e-9 {
+                for (k, &r) in members[g].iter().enumerate() {
+                    e[r] += w(g, k, j) - w(g, k, old);
+                }
+                slots[s].1 = j;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    // equally good alternatives of every copy
+    let copies = slots
+        .iter()
+        .map(|&(g, j)| {
+            let mut eq: Vec<String> = (0..cand[g].len()).filter(|&b| b != j && gain(&e, g, Some(j), b) > -1e-6).map(|b| db.alleles[cand[g][b]].name.clone()).collect();
+            eq.sort();
+            Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq }
+        })
+        .collect();
+    Typing { copies, pairs_used: used }
+}
