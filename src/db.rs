@@ -140,8 +140,9 @@ pub fn band_ed(a: &[u8], b: &[u8], w: usize) -> Option<u32> {
     (v < INF).then_some(v)
 }
 
-pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
-    let kd = kirdb::read(dat)?;
+/// build the database; an error carries its code (KW-E030: not a kir.dat, KW-E031: cannot write)
+pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
+    let kd = kirdb::read(dat).map_err(|e| ("KW-E030", e))?;
     let src: Vec<&kirdb::Allele> = kd.alleles.iter().filter(|a| !a.cds.is_empty() && !a.gene.is_empty()).collect();
     let mut genes: Vec<String> = src.iter().map(|a| a.gene.clone()).collect();
     genes.sort();
@@ -241,14 +242,14 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
     let mut flank_kmers: Vec<u64> = fc.into_iter().filter(|&(k, c)| c == 1 && !owner.contains_key(&k)).map(|(k, _)| k).collect();
     flank_kmers.sort();
     let db = Db { schema: SCHEMA.into(), release: kd.release.clone(), genes, alleles, cn_groups, cn_kmers, flank_kmers };
-    std::fs::create_dir_all(outdir).map_err(|e| format!("{outdir}: {e}"))?;
+    std::fs::create_dir_all(outdir).map_err(|e| ("KW-E031", format!("{outdir}: {e}")))?;
     let path = format!("{outdir}/kirdb.json.gz");
     let tmp = format!("{path}.tmp");
-    let f = std::fs::File::create(&tmp).map_err(|e| format!("{tmp}: {e}"))?;
+    let f = std::fs::File::create(&tmp).map_err(|e| ("KW-E031", format!("{tmp}: {e}")))?;
     let mut z = flate2::write::GzEncoder::new(std::io::BufWriter::new(f), flate2::Compression::new(6));
-    serde_json::to_writer(&mut z, &db).map_err(|e| e.to_string())?;
-    z.finish().map_err(|e| e.to_string())?.flush().map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut z, &db).map_err(|e| ("KW-E031", format!("{path}: {e}")))?;
+    z.finish().map_err(|e| ("KW-E031", format!("{path}: {e}")))?.flush().map_err(|e| ("KW-E031", format!("{path}: {e}")))?;
+    std::fs::rename(&tmp, &path).map_err(|e| ("KW-E031", format!("{path}: {e}")))?;
     Ok(())
 }
 
