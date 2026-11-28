@@ -107,6 +107,8 @@ struct Tally {
     cn_ok: usize,
     cn_n: usize,
     copies: usize,
+    /// copies whose protein is in IPD-KIR (a new protein cannot be named right at 3 digits)
+    known3: usize,
     known5: usize,
     ok5: usize,
     ok3: usize,
@@ -170,10 +172,13 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
                             x.known5 += 1;
                             x.ok5 += e5 as usize;
                         }
-                        x.ok3 += e3 as usize;
-                        if res != "gene" {
-                            x.cert3 += 1;
-                            x.cert3_wrong += (!e3 && !tc.same3.is_empty()) as usize;
+                        if !tc.same3.is_empty() {
+                            x.known3 += 1;
+                            x.ok3 += e3 as usize;
+                            if res != "gene" {
+                                x.cert3 += 1;
+                                x.cert3_wrong += !e3 as usize;
+                            }
                         }
                         if (res == "5" || res == "7") && !tc.same5.is_empty() {
                             x.cert5 += 1;
@@ -210,8 +215,8 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
         }
     }
     println!("# samples\t{n}");
-    println!("gene\tcn_ok\tcn_n\tcopies\tok3\tknown5\tok5\tcert3\tcert3_wrong\tcert5\tcert5_wrong");
-    let row = |g: &str, x: &Tally| println!("{g}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", x.cn_ok, x.cn_n, x.copies, x.ok3, x.known5, x.ok5, x.cert3, x.cert3_wrong, x.cert5, x.cert5_wrong);
+    println!("gene\tcn_ok\tcn_n\tcopies\tknown3\tok3\tknown5\tok5\tcert3\tcert3_wrong\tcert5\tcert5_wrong");
+    let row = |g: &str, x: &Tally| println!("{g}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", x.cn_ok, x.cn_n, x.copies, x.known3, x.ok3, x.known5, x.ok5, x.cert3, x.cert3_wrong, x.cert5, x.cert5_wrong);
     for (g, x) in &per_gene {
         row(g, x);
     }

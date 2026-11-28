@@ -395,16 +395,60 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     }
     // equally good alternatives of every copy, and those within the margin
     let mg = margin();
-    let copies = slots
+    let mut copies: Vec<Copy> = slots
         .iter()
         .map(|&(g, j)| {
             let gs: Vec<(usize, f64)> = (0..cand[g].len()).filter(|&b| b != j).map(|b| (b, gain(&e, g, Some(j), b))).collect();
             let mut eq: Vec<String> = gs.iter().filter(|x| x.1 > -1e-6).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
-            let mut close: Vec<String> = gs.iter().filter(|x| x.1 > -mg).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
+            let close: Vec<String> = gs.iter().filter(|x| x.1 > -mg).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
             eq.sort();
-            close.sort();
             Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq, close }
         })
         .collect();
+    // two copies of one group: other pairs within the margin are not ruled out either (the reads
+    // often cannot tell {A, B} from {C, D} when A+B and C+D carry the same bases at every site and
+    // the sites are farther apart than a read pair); each allele of such a pair goes to the copy
+    // whose call it shares the longer name prefix with
+    for s1 in 0..slots.len() {
+        for s2 in s1 + 1..slots.len() {
+            if slots[s1].0 != slots[s2].0 {
+                continue;
+            }
+            let g = slots[s1].0;
+            let (o1, o2) = (slots[s1].1, slots[s2].1);
+            let mut e0 = e.clone();
+            for (k, &r) in members[g].iter().enumerate() {
+                e0[r] -= w(g, k, o1) + w(g, k, o2);
+            }
+            let score = |a: usize, b: usize| -> f64 { members[g].iter().enumerate().map(|(k, &r)| { let base = e0[r] + floor; (base + w(g, k, a) + w(g, k, b)).ln() - base.ln() }).sum() };
+            let cur = score(o1, o2);
+            let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain(&e0, g, None, j), j)).collect();
+            single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+            let top: Vec<usize> = single.iter().take(PAIR_TOP).map(|x| x.1).collect();
+            let mut combos = vec![];
+            for x in 0..top.len() {
+                for y in x..top.len() {
+                    combos.push((top[x], top[y]));
+                }
+            }
+            let near: Vec<(usize, usize)> = combos.par_iter().filter(|&&(a, b)| score(a, b) > cur - mg).copied().collect();
+            let common = |x: &str, y: &str| x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
+            for (a, b) in near {
+                let (na, nb) = (&db.alleles[cand[g][a]].name, &db.alleles[cand[g][b]].name);
+                let (c1, c2) = (&db.alleles[cand[g][o1]].name, &db.alleles[cand[g][o2]].name);
+                let straight = common(na, c1) + common(nb, c2);
+                let crossed = common(na, c2) + common(nb, c1);
+                let (to1, to2) = if straight >= crossed { (na, nb) } else { (nb, na) };
+                for (s, n) in [(s1, to1), (s2, to2)] {
+                    if *n != copies[s].allele && !copies[s].close.contains(n) {
+                        copies[s].close.push(n.clone());
+                    }
+                }
+            }
+        }
+    }
+    for c in &mut copies {
+        c.close.sort();
+    }
     Typing { copies, pairs_used: used }
 }
