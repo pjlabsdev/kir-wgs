@@ -3,5 +3,6 @@ pub mod cn;
 pub mod db;
 pub mod kern;
 pub mod kirdb;
+pub mod output;
 pub mod reads;
 pub mod typing;

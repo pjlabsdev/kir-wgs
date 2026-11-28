@@ -33,6 +33,8 @@ pub struct Copy {
     pub allele: String,
     /// alleles that explain the reads equally well in place of this one
     pub equal: Vec<String>,
+    /// alleles whose fit in place of this one is less than the margin worse (includes equal)
+    pub close: Vec<String>,
 }
 
 pub struct Typing {
@@ -42,6 +44,25 @@ pub struct Typing {
 
 const UNAL: u16 = 999;
 
+/// candidates per copy in the joint search over two copies of one group
+pub const PAIR_TOP: usize = 40;
+
+/// probability of a pair under an allele divided by the allele's length (KIR_LEN=0 switches it off)
+fn length_norm() -> bool {
+    std::env::var("KIR_LEN").map_or(true, |v| v != "0")
+}
+
+/// joint search over two copies of one group (KIR_PAIR=0 switches it off)
+fn pair_search() -> bool {
+    std::env::var("KIR_PAIR").map_or(true, |v| v != "0")
+}
+
+/// log-likelihood margin below which another allele in place of a call is not ruled out
+/// (KIR_MARGIN, default 7, about a factor of 1000)
+pub fn margin() -> f64 {
+    std::env::var("KIR_MARGIN").ok().and_then(|v| v.parse().ok()).unwrap_or(7.0)
+}
+
 /// weight of edits outside the exons (KIR_INTRON_W, default 0.125)
 fn intron_weight() -> f32 {
     std::env::var("KIR_INTRON_W").ok().and_then(|v| v.parse().ok()).unwrap_or(0.125)
@@ -49,7 +70,7 @@ fn intron_weight() -> f32 {
 
 /// pairs x sequences: summed mate edits, a mate without alignment costs 4; empty row when no mate
 /// aligns anywhere, u16::MAX where neither mate aligns. Identical sequences are aligned once.
-fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>]) -> Vec<Vec<u16>> {
+fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>], exon_view: bool) -> Vec<Vec<u16>> {
     let mut uniq: Vec<&[u8]> = vec![];
     let mut at: ahash::AHashMap<&[u8], usize> = ahash::AHashMap::new();
     let map: Vec<usize> = seqs
@@ -69,6 +90,10 @@ fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>]) -> Vec<Vec<u16>> {
             let row = &raw[r * nu..(r + 1) * nu];
             // v / 999 mates without alignment, each costs 4 (a mate beyond the gene body of every allele
             // costs the same everywhere); both mates without alignment: the pair says nothing there
+            // in the exon-only view a mate without alignment lies outside the exons and costs nothing
+            if exon_view {
+                return map.iter().map(|&u| row[u]).map(|v| if v / UNAL >= 2 { 0 } else { v % UNAL }).collect();
+            }
             if row.iter().all(|&v| v / UNAL >= 2) {
                 return vec![];
             }
@@ -85,11 +110,12 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     let mut masked: Vec<Vec<u8>> = vec![];
     for a in &db.alleles {
         let b = a.seq.as_bytes();
-        let st = a.exons.iter().map(|e| e.1).min().unwrap_or(0).saturating_sub(BODY_PAD);
-        let en = (a.exons.iter().map(|e| e.2).max().unwrap_or(b.len()) + BODY_PAD).min(b.len());
+        let st = a.exons.iter().chain(a.filled.iter()).map(|e| e.1).min().unwrap_or(0).saturating_sub(BODY_PAD);
+        let en = (a.exons.iter().chain(a.filled.iter()).map(|e| e.2).max().unwrap_or(b.len()) + BODY_PAD).min(b.len());
         seqs.push(b[st..en].to_vec());
         let mut m = vec![b'N'; en - st];
-        for e in &a.exons {
+        // exons filled in from the backbone are part of the assumed sequence: shown, not free
+        for e in a.exons.iter().chain(a.filled.iter()) {
             for p in e.1.max(st)..e.2.min(en) {
                 m[p - st] = b[p];
             }
@@ -119,7 +145,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
         reps.sort();
     }
     let rep_seqs: Vec<Vec<u8>> = reps.iter().map(|&a| seqs[a].clone()).collect();
-    let rr = rows_of(&mates, &rep_seqs);
+    let rr = rows_of(&mates, &rep_seqs, false);
     let mut pre: Vec<Vec<usize>> = vec![vec![]; ng];
     for (r, row) in rr.iter().enumerate() {
         if row.is_empty() {
@@ -150,7 +176,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
             let m: Vec<[&[u8]; 2]> = pre[g].iter().map(|&r| mates[r]).collect();
             let fs: Vec<Vec<u8>> = cand[g].iter().map(|&a| seqs[a].clone()).collect();
             let ms: Vec<Vec<u8>> = cand[g].iter().map(|&a| masked[a].clone()).collect();
-            (rows_of(&m, &fs), rows_of(&m, &ms))
+            (rows_of(&m, &fs, false), rows_of(&m, &ms, true))
         })
         .collect();
     log(format!("edit matrices per group in {:.1} s", t.elapsed().as_secs_f64()));
@@ -178,6 +204,15 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
         for &(g, k, v) in b {
             if v <= m + GENE_SLACK {
                 let (f, x) = (&per[g].0[k], &per[g].1[k]);
+                if let (Ok(dn), Ok(da)) = (std::env::var("KIR_DUMP"), std::env::var("KIR_DUMP_AL")) {
+                    if dn == pairs[r].name {
+                        for (j, &a) in cand[g].iter().enumerate() {
+                            if da.split(',').any(|n| n == db.alleles[a].name) {
+                                eprintln!("dump\t{}\tfull {}\texon {}", db.alleles[a].name, f[j], if x.is_empty() { u16::MAX } else { x[j] });
+                            }
+                        }
+                    }
+                }
                 members[g].push(r);
                 mrow[g].push(
                     (0..f.len())
@@ -185,7 +220,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                             if f[j] == u16::MAX {
                                 return f32::INFINITY;
                             }
-                            let e = if x.is_empty() || x[j] == u16::MAX { f[j] } else { x[j].min(f[j]) };
+                            let e = x[j].min(f[j]);
                             e as f32 + iw * (f[j] - e) as f32
                         })
                         .collect(),
@@ -214,7 +249,18 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     // e[r] = sum over slots of exp(-lambda * cost)
     let floor = (-LAMBDA * floor_ed()).exp();
     let mut e = vec![0f64; pairs.len()];
-    let w = |g: usize, k: usize, j: usize| -> f64 { (-LAMBDA * mrow[g][k][j] as f64).exp() };
+    // a pair comes from one position of one copy: its probability under an allele carries 1/length,
+    // so a longer allele (KIR3DP1*001 with exon 2, against *003 without) must earn the reads it
+    // spreads over; scaled by the group's median length to keep the background floor comparable
+    let lw: Vec<Vec<f64>> = (0..ng)
+        .map(|g| {
+            let mut l: Vec<usize> = cand[g].iter().map(|&a| seqs[a].len()).collect();
+            l.sort();
+            let med = l.get(l.len() / 2).copied().unwrap_or(1) as f64;
+            cand[g].iter().map(|&a| if length_norm() { med / seqs[a].len().max(1) as f64 } else { 1.0 }).collect()
+        })
+        .collect();
+    let w = |g: usize, k: usize, j: usize| -> f64 { (-LAMBDA * mrow[g][k][j] as f64).exp() * lw[g][j] };
     let gain = |e: &Vec<f64>, g: usize, old: Option<usize>, new: usize| -> f64 {
         members[g]
             .iter()
@@ -257,17 +303,107 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                 changed = true;
             }
         }
+        // two copies of one group at once: one-at-a-time steps can stop at a pair where each copy
+        // carries part of both haplotypes; all pairs of the PAIR_TOP best single replacements
+        if pair_search() {
+            for s1 in 0..slots.len() {
+                for s2 in s1 + 1..slots.len() {
+                    if slots[s1].0 != slots[s2].0 {
+                        continue;
+                    }
+                    let g = slots[s1].0;
+                    let (o1, o2) = (slots[s1].1, slots[s2].1);
+                    // e without both copies
+                    let mut e0 = e.clone();
+                    for (k, &r) in members[g].iter().enumerate() {
+                        e0[r] -= w(g, k, o1) + w(g, k, o2);
+                    }
+                    let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain(&e0, g, None, j), j)).collect();
+                    single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+                    let top: Vec<usize> = single.iter().take(PAIR_TOP).map(|x| x.1).collect();
+                    let mut combos: Vec<(usize, usize)> = vec![];
+                    for x in 0..top.len() {
+                        for y in x..top.len() {
+                            combos.push((top[x].min(top[y]), top[x].max(top[y])));
+                        }
+                    }
+                    let score = |a: usize, b: usize| -> f64 {
+                        members[g]
+                            .iter()
+                            .enumerate()
+                            .map(|(k, &r)| {
+                                let base = e0[r] + floor;
+                                (base + w(g, k, a) + w(g, k, b)).ln() - base.ln()
+                            })
+                            .sum()
+                    };
+                    let cur = score(o1.min(o2), o1.max(o2));
+                    let best = combos.par_iter().map(|&(a, b)| (score(a, b), a, b)).reduce(|| (f64::MIN, usize::MAX, usize::MAX), |x, y| if y.0 > x.0 || (y.0 == x.0 && (y.1, y.2) < (x.1, x.2)) { y } else { x });
+                    if best.0 > cur + 1e-9 {
+                        for (k, &r) in members[g].iter().enumerate() {
+                            e[r] = e0[r] + w(g, k, best.1) + w(g, k, best.2);
+                        }
+                        slots[s1].1 = best.1;
+                        slots[s2].1 = best.2;
+                        changed = true;
+                    }
+                }
+            }
+        }
         if !changed {
             break;
         }
     }
-    // equally good alternatives of every copy
+    // KIR_FORCE="A1,A2": fit of these alleles in place of the calls of their group, and the pairs
+    // that decide between them
+    if let Ok(v) = std::env::var("KIR_FORCE") {
+        let ix: Vec<usize> = v.split(',').filter_map(|n| db.alleles.iter().position(|a| a.name == n)).collect();
+        if let Some(&first) = ix.first() {
+            let g = gof[first];
+            let js: Vec<usize> = ix.iter().filter_map(|&a| cand[g].iter().position(|&b| b == a)).collect();
+            let mine: Vec<usize> = (0..slots.len()).filter(|&s| slots[s].0 == g).collect();
+            if js.len() == mine.len() {
+                let mut tot = 0.0;
+                let mut rows: Vec<(f64, usize)> = vec![];
+                for (k, &r) in members[g].iter().enumerate() {
+                    let cur = e[r] + floor;
+                    let mut nxt = cur;
+                    for (t, &s) in mine.iter().enumerate() {
+                        nxt += w(g, k, js[t]) - w(g, k, slots[s].1);
+                    }
+                    let d = nxt.ln() - cur.ln();
+                    tot += d;
+                    rows.push((d, k));
+                }
+                eprintln!("force\t{v}\tdelta {tot:.2} over {} pairs", members[g].len());
+                rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+                let show = |d: f64, k: usize| {
+                    let r = members[g][k];
+                    let called: Vec<String> = mine.iter().map(|&s| format!("{}", mrow[g][k][slots[s].1])).collect();
+                    let forced: Vec<String> = js.iter().map(|&j| format!("{}", mrow[g][k][j])).collect();
+                    let gs = (0..ng).filter(|&h| members[h].contains(&r)).map(|h| groups[h].as_str()).collect::<Vec<_>>().join(",");
+                    eprintln!("forcepair\t{d:.2}\t{}\tcalled {}\tforced {}\t{gs}", pairs[r].name, called.join(","), forced.join(","));
+                };
+                for &(d, k) in rows.iter().take(15) {
+                    show(d, k);
+                }
+                for &(d, k) in rows.iter().rev().take(15) {
+                    show(d, k);
+                }
+            }
+        }
+    }
+    // equally good alternatives of every copy, and those within the margin
+    let mg = margin();
     let copies = slots
         .iter()
         .map(|&(g, j)| {
-            let mut eq: Vec<String> = (0..cand[g].len()).filter(|&b| b != j && gain(&e, g, Some(j), b) > -1e-6).map(|b| db.alleles[cand[g][b]].name.clone()).collect();
+            let gs: Vec<(usize, f64)> = (0..cand[g].len()).filter(|&b| b != j).map(|b| (b, gain(&e, g, Some(j), b))).collect();
+            let mut eq: Vec<String> = gs.iter().filter(|x| x.1 > -1e-6).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
+            let mut close: Vec<String> = gs.iter().filter(|x| x.1 > -mg).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
             eq.sort();
-            Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq }
+            close.sort();
+            Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq, close }
         })
         .collect();
     Typing { copies, pairs_used: used }

@@ -27,6 +27,9 @@ pub struct Allele {
     pub backbone: Option<String>,
     /// (exon number, start, end) on seq, 0-based half open; only the exons the entry has
     pub exons: Vec<(u32, usize, usize)>,
+    /// exons the entry does not have, filled in from the backbone (same layout)
+    #[serde(default)]
+    pub filled: Vec<(u32, usize, usize)>,
     pub cds: String,
 }
 
@@ -151,7 +154,7 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
             let cds = a.cds_seq();
             let ex: Vec<(u32, usize, usize)> = a.exons.iter().map(|e| (e.num, e.st, e.en)).collect();
             if a.genomic {
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, cds: String::from_utf8(cds).unwrap() };
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap() };
             }
             let gi = genes.iter().position(|g| g == &a.gene).unwrap();
             // nearest genomic allele by CDS (ties: first in file order)
@@ -164,11 +167,12 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
             }
             let Some((_, bb)) = best else {
                 // a gene without any genomic allele: keep the coding sequence itself
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, cds: String::from_utf8(cds).unwrap() };
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap() };
             };
             // place every exon the entry has into the backbone's exon of the same number
             let mut seq: Vec<u8> = vec![];
             let mut exons = vec![];
+            let mut filled = vec![];
             let mut pos = 0;
             let mut bex: Vec<&kirdb::Exon> = bb.exons.iter().collect();
             bex.sort_by_key(|e| e.st);
@@ -180,12 +184,15 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), String> {
                         seq.extend_from_slice(&a.seq[x.st..x.en]);
                         exons.push((e.num, st, seq.len()));
                     }
-                    None => seq.extend_from_slice(&bb.seq[e.st..e.en]),
+                    None => {
+                        seq.extend_from_slice(&bb.seq[e.st..e.en]);
+                        filled.push((e.num, st, seq.len()));
+                    }
                 }
                 pos = e.en;
             }
             seq.extend_from_slice(&bb.seq[pos..]);
-            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, cds: String::from_utf8(cds).unwrap() }
+            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, filled, cds: String::from_utf8(cds).unwrap() }
         })
         .collect();
     // copy-number 31-mers
