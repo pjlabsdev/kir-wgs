@@ -1,6 +1,10 @@
 //! kir-wgs-validate: builds the truth from haplotype-resolved assemblies, runs the evaluations and
 //! produces every number used in README, paper and pull requests.
+mod bench;
 mod eval;
+#[cfg(feature = "paper")]
+mod typ;
+mod paper;
 mod truth;
 
 fn usage() -> ! {
@@ -9,7 +13,10 @@ fn usage() -> ! {
   db-stat KIR.DAT                         alleles per gene, genomic and coding
   kir-contigs KIR.DAT OUT.fa < ASM.fa     KIR region of an assembly (contigs with KIR 31-mers, cropped)
   truth KIR.DAT SAMPLE HAP REGION.fa      gene copies and nearest alleles of one haplotype (TSV on stdout)
-  eval TRUTHDIR OUTDIR LIST [T1KDIR]      copy number and alleles against the truth (tables on stdout, errors on stderr)",
+  eval TRUTHDIR OUTDIR LIST [T1KDIR]      copy number and alleles against the truth (tables on stdout, errors on stderr)
+  bench LIST REPS RAW.tsv NAME=CMD ...    run time of each command per sample ({{s}}), resumable
+  timing RAW.tsv                          medians per tool from bench
+  paper [--version V] [--date D] [--doi DOI] [--typ OUT.typ] > report.pdf   (needs --features paper)",
         env!("CARGO_PKG_VERSION")
     );
     std::process::exit(2)
@@ -23,6 +30,9 @@ fn main() {
         Some("kir-contigs") if r.len() == 3 => truth::kir_contigs(r[1], r[2]),
         Some("truth") if r.len() == 5 => truth::truth(r[1], r[2], r[3], r[4]),
         Some("eval") if r.len() == 4 || r.len() == 5 => eval::eval(r[1], r[2], r[3], r.get(4).copied()),
+        Some("bench") if r.len() >= 5 => bench::bench(r[1], r[2], r[3], &r[4..]),
+        Some("timing") if r.len() == 2 => bench::timing(r[1]),
+        Some("paper") => paper::main(&r[1..]),
         _ => usage(),
     }
 }

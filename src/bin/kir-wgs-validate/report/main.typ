@@ -1,0 +1,116 @@
+// kir-wgs software report. Marked values come from validation/results (kir-wgs-validate paper).
+#set document(title: "«title»", author: "Peter Jungwirth")
+#set page(
+  paper: "a4",
+  margin: (top: 18mm, bottom: 20mm, left: 17mm, right: 17mm),
+  footer: context align(center, text(size: 7.5pt, fill: rgb("#56544C"))[#counter(page).display() / #counter(page).final().first()]),
+)
+#set text(font: "IBM Plex Mono", size: 8.6pt, lang: "en", fill: rgb("#141413"))
+#set par(justify: true, leading: 0.62em, spacing: 0.95em)
+#set heading(numbering: none)
+#show heading.where(level: 1): it => block(above: 1.4em, below: 0.7em, text(size: 11pt, weight: 500, it.body))
+#show heading.where(level: 2): it => block(above: 1.1em, below: 0.55em, text(size: 9.2pt, weight: 500, fill: rgb("#a88600"), it.body))
+#show strong: set text(weight: 500)
+#show figure.caption: it => align(left, text(size: 7.6pt, it))
+#set figure(gap: 0.7em)
+#set table(stroke: (x, y) => if y == 0 { (bottom: 0.6pt + rgb("#141413")) } else { (bottom: 0.3pt + rgb("#D8D5CC")) }, inset: (x: 4pt, y: 3pt))
+#show table: set text(size: 7.4pt)
+
+#grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
+  text(size: 11pt, weight: 500)[PJ Labs],
+  text(size: 7.6pt, fill: rgb("#56544C"))[Software report · preprint \ Version «version» · «date»])
+#line(length: 100%, stroke: 1.2pt + rgb("#a88600"))
+
+#v(0.6em)
+#text(size: 15pt, weight: 500)[«title»]
+#v(0.3em)
+*Peter Jungwirth, MSc* · PJ Labs, Austria \
+#text(size: 7.6pt, fill: rgb("#56544C"))[Software: https://github.com/pjlabsdev/kir-wgs · DOI: «doi» · Licence: MIT]
+
+#v(0.6em)
+#block(fill: rgb("#F6F6F4"), inset: 9pt, radius: 2pt, width: 100%)[
+*Summary.* The killer-cell immunoglobulin-like receptor (KIR) genes differ between people in which genes are present, in how many copies, and in their alleles. Short reads from whole-genome sequencing cover the region, but the genes are so similar that copy number and alleles are hard to separate. _kir-wgs_ is a single Rust program that reads paired FASTQ, BAM or CRAM, estimates the copy number of 16 KIR genes from gene-specific 31-mers against the depth of the flanking sequence, and assigns one allele to every copy with one mixture model over all copies of all genes. For every copy it states how many digits of the name the reads support. It was compared with T1K on haplotype-resolved assemblies of the Human Pangenome Reference Consortium. On «un_n» samples never used in development, the copy number was right for «un_cn_ok» of «un_cn_n» genes; of «un_d3_truth» distinct 3-digit alleles in the truth, kir-wgs found «un_kw_found» with «un_kw_extra» extra, and T1K «un_t1k_found» with «un_t1k_extra» extra. Of the copies it reported as certain at 3 digits, «un_cert3_wrong» of «un_cert3» were wrong.
+
+*Availability.* Source code, the validation program and all result tables are available under the MIT licence at https://github.com/pjlabsdev/kir-wgs. The reference is built locally from the IPD-KIR release; no database sequences are distributed.
+]
+
+#block(stroke: (left: 2pt + rgb("#a88600")), inset: (left: 8pt, y: 4pt))[
+*Highlights*
+- One program without external tools at run time: FASTQ, BAM or CRAM in; copy number, alleles and the KIR A/B genotype out.
+- Copy number right for «un_cn_pct» of genes in «un_n» unseen genomes.
+- Every copy comes with the number of digits the reads support; «un_cert3_pct» of 3-digit statements right in unseen genomes.
+- Fewer extra alleles than T1K on the same reads and the same truth.
+- Research use only.
+]
+
+#block(fill: rgb("#FBF4D9"), inset: 7pt, radius: 2pt, width: 100%)[*Research use only.* kir-wgs is not a medical device and has not been clinically validated. Its output must not be used for donor selection or any other medical decision without confirmation by an accredited laboratory.]
+
+#figure(image("fig1.svg", width: 100%), caption: [*How kir-wgs works.* Once per installation, the reference is built from the IPD-KIR release. For every sample, read pairs that share 31-mers with a KIR allele are collected, the copy number of every gene is estimated from its own 31-mers against the flanks, and one mixture model over all copies assigns the alleles. Every step and every decision is written to the run log. The same picture as an interactive page: `docs/ablauf.html`.]) <fig1>
+
+= Introduction
+The KIR genes on chromosome 19q13.4 encode receptors of natural killer cells that recognise HLA class I molecules [@parham]. The region varies between haplotypes in gene content, and individuals carry different sets of genes [@uhrberg]; haplotypes are grouped into A and B by gene content, and copy number variation adds to the diversity of B haplotypes in particular [@jiang]. Alleles are named with up to seven digits: three for the protein, two for synonymous changes in the coding sequence and two for changes outside it [@nomen]. The IPD-KIR database collects the known alleles [@ipd]. KIR genotypes have been associated with the outcome of haematopoietic cell transplantation [@cooley] and with disorders of pregnancy [@hiby].
+
+The genes are highly similar to each other, which makes typing from short reads difficult. Approaches include targeted sequencing with dedicated interpretation pipelines [@norman, @ping], k-mer signatures for gene content and haplotypes [@kpi] and T1K, which genotypes KIR and HLA from whole-genome, exome and RNA sequencing [@t1k]. Whole-genome sequencing is now common, and the haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC) [@hprc] contain the complete KIR region of both haplotypes for samples that also have 30× short-read sequencing from the 1000 Genomes Project [@kgp]. This gives a truth that is independent of any typing program: which genes are present on each haplotype, how many copies, and the sequence of each copy.
+
+_kir-wgs_ was built from the design of hla-wgs [@hlawgs], a program of the same author for HLA, and keeps its principle: a correct type where the data allow it, and per copy an explicit statement of how far the name can be trusted.
+
+= Results
+== Design
+kir-wgs is one Rust program without run-time dependencies (@fig1). It reads paired FASTQ files or a coordinate-sorted BAM or CRAM file on GRCh38 or GRCh37; from alignments it takes the KIR region of chromosome 19, the chromosome 19 alternative contigs and the unmapped reads. It reports 16 copy-number groups: the 15 genes KIR2DL1 to KIR3DS1 and KIR2DL5, whose two loci KIR2DL5A and KIR2DL5B are counted together. The output gives the copy number of every gene with the measured ratio and whether it is certain, one allele per copy with the name cut to the digits the reads support (_resolution_ gene, 3, 5 or 7), the alleles that are equally good or not ruled out, and the A/B genotype. It is written as TSV, JSON, a report part for a combined genome report and a result page in German and English.
+
+== Copy number
+The copy number was compared with the number of gene copies found in both assembled haplotypes, for every sample and all 16 groups, including the absence of a gene. It was right for «dev_cn_ok» of «dev_cn_n» genes in «dev_n» development samples, «chk_cn_ok» of «chk_cn_n» in «chk_n» check samples and «un_cn_ok» of «un_cn_n» («un_cn_pct») in «un_n» unseen samples. T1K reports the alleles present, not a copy number; for presence or absence of a gene, it agreed with the truth for «un_t1k_pres» of «un_pres_n» genes and kir-wgs for «un_kw_pres».
+
+== Alleles
+Where the copy number was right, the calls of a gene were matched to its assembled copies. Of the copies whose protein is in IPD-KIR, kir-wgs named «dev_ok3» of «dev_known3» right at 3 digits in the development samples, «chk_ok3» of «chk_known3» in the check samples and «un_ok3» of «un_known3» («un_ok3_pct») in the unseen samples. «un_new3» copies of the unseen samples carry a protein that is not in the database and cannot be named right at 3 digits.
+
+Because T1K reports distinct alleles per gene rather than one allele per copy, both programs were also compared on the set of distinct 3-digit alleles of every gene (@fig2). Of «un_d3_truth» distinct alleles in the truth of the unseen samples, kir-wgs found «un_kw_found» («un_kw_found_pct») and reported «un_kw_extra» that are not in the truth; T1K 1.0.10, run on the same reads with an index from the same IPD-KIR release, found «un_t1k_found» («un_t1k_found_pct») with «un_t1k_extra» extra (@tab1).
+
+#figure(image("fig2.svg", width: 100%), caption: [*Comparison with T1K.* Distinct 3-digit alleles per gene in the unseen samples that are in the truth but not reported (missed), and reported but not in the truth (extra). Truth: alleles of both assembled haplotypes.]) <fig2>
+
+== Certainty
+A copy is reported as certain at 3 digits when every allele that is not ruled out shares the first three digits with the call. Of these statements, «dev_cert3_wrong» of «dev_cert3» were wrong in the development samples, «chk_cert3_wrong» of «chk_cert3» in the check samples and «un_cert3_wrong» of «un_cert3» in the unseen samples (@fig3). At 5 digits, «un_cert5_wrong» of «un_cert5» statements were wrong in the unseen samples.
+
+#figure(image("fig3.svg", width: 100%), caption: [*What kir-wgs reports as certain.* Each bar is the set of assembled copies of one gene in the unseen samples where the copy number was right. Green: certain at 3 digits and right. Red: certain and wrong. Dark grey: known protein, reported with fewer certain digits. Light grey: protein not in IPD-KIR.]) <fig3>
+
+#figure(kind: table, caption: [«un_n» unseen HPRC samples against both assembled haplotypes. Copy number right: genes with the right number of copies, including absent genes. 3 digits right: copies with a known protein named right. Certain, wrong: wrong 3-digit statements among those reported as certain. Extra: distinct 3-digit alleles reported but not in the truth.], «table_un») <tab1>
+
+== Run time
+On the reads of the KIR region of «t_n» samples («t_runs» runs per tool; «t_setup»), kir-wgs took a median of «t_kw_wall» s wall time and «t_kw_cpu» s CPU time with at most «t_kw_mb» MB of memory, and T1K «t_t1k_wall» s and «t_t1k_cpu» s with at most «t_t1k_mb» MB. Both were started the same way, on the same machine without other load.
+
+= Discussion
+kir-wgs types the KIR genes from the short reads of a whole genome with one program and a statement of certainty for every copy. The copy number, which decides how many alleles a gene carries, comes from the depth of gene-specific 31-mers alone and does not depend on the alleles. The alleles of all genes are then fitted together, so that a read that fits two genes is shared between them in proportion to how well it fits.
+
+Compared with T1K on the same truth, kir-wgs reports fewer alleles that are not there. Where it cannot separate alleles, it cuts the name to the common digits instead of choosing one. A user can tell from the output which part of a name the reads support.
+
+= Limitations of the study
+The truth comes from 223 HPRC assemblies and is limited to the populations of the 1000 Genomes Project. The development and check samples were used to set the parameters; only the unseen set measures a frozen version, once. Copies whose protein is not in IPD-KIR cannot be named right and are counted separately. kir-wgs was evaluated on 30× Illumina genomes; other depths, read lengths and sequencing chemistries were not measured. KIR2DL5A and KIR2DL5B are reported as one group.
+
+= Methods
+== Reference
+`kir-wgs build-db` reads kir.dat of IPD-KIR «db» («db_entries» entries, «db_cds» with a coding sequence). Alleles known only by their coding sequence get the introns of the nearest genomic allele. For every copy-number group the 31-mers that occur in all of its alleles and in no other gene are kept for the copy number, and 31-mers of the flanking sequence on GRCh38 serve as the depth of two copies.
+
+== Reads and copy number
+Every read pair is scanned for 31-mers; a pair is kept when one mate shares at least 20 31-mers with a KIR allele. The copy number of a gene is two times the median count of its 31-mers divided by the median count of the flank 31-mers, rounded; it is uncertain when the ratio lies more than 0.3 from a whole number.
+
+== Alleles
+The kept pairs are aligned to one representative per 3-digit group and then to all alleles of the groups that fit best; the cost of a pair under an allele is the summed edit distance of both mates, with edits outside the exons weighted 0.125. The genotype is the set of alleles, as many per group as it has copies, that maximises the likelihood of all pairs under one mixture over all copies, with a cost of 4.6 per edit and a floor of 6 edits for pairs from elsewhere. It is found by a greedy start and coordinate ascent, and for two copies of a gene by a joint search over the 40 best pairs of alleles. Any allele or pair whose fit in place of the call is less than 7 log-likelihood units worse is not ruled out; the resolution is the longest common prefix of the call with all of them.
+
+== Truth and evaluation
+For each of the 223 HPRC samples with an assembly and a 30× genome of the 1000 Genomes Project, the contigs of both haplotypes that contain KIR coding 31-mers are cut to the region, and every gene copy is located by aligning the genomic alleles; the coding sequence of each copy is compared with all alleles to find those with the same coding sequence (5 digits), the same protein (3 digits) or, for a new coding sequence, the nearest. The samples were split once into development («dev_n» used), check («chk_n») and unseen («un_n»). The reads were taken from the 1000 Genomes alignments: the KIR region on GRCh38, the chromosome 19 alternative contigs and the unmapped pairs. T1K 1.0.10 was run with `--preset kir-wgs` and an index built with `t1k-build.pl` from the same kir.dat. All numbers in this report are produced by `kir-wgs-validate` from the files under `validation/results`.
+
+= Resource availability
+*Lead contact:* Peter Jungwirth, PJ Labs (info\@pjlabs.dev).
+
+*Materials availability:* This study did not generate new materials.
+
+*Data and code availability:* The source code of kir-wgs and kir-wgs-validate, the sample lists and all result tables are available at https://github.com/pjlabsdev/kir-wgs under the MIT licence (DOI «doi»). The HPRC assemblies and the 1000 Genomes alignments are public. IPD-KIR is available from the IPD project under its own terms and is not redistributed.
+
+= Acknowledgements
+The author thanks the Human Pangenome Reference Consortium, the 1000 Genomes Project and the IPD-KIR curators for making their data available.
+
+= Declaration of interests
+The author declares no competing interests.
+
+= References
+«refs»

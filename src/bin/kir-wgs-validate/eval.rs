@@ -128,6 +128,7 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
     let mut n = 0;
     // distinct 3-digit comparison: tool -> (presence ok, presence n, found, truth n, extra)
     let mut d3: BTreeMap<&str, [usize; 5]> = BTreeMap::new();
+    let mut d3g: BTreeMap<(&str, String), [usize; 5]> = BTreeMap::new();
     let all_groups: Vec<String> = ["KIR2DL1", "KIR2DL2", "KIR2DL3", "KIR2DL4", "KIR2DL5", "KIR2DP1", "KIR2DS1", "KIR2DS2", "KIR2DS3", "KIR2DS4", "KIR2DS5", "KIR3DL1", "KIR3DL2", "KIR3DL3", "KIR3DP1", "KIR3DS1"].iter().map(|s| s.to_string()).collect();
     for s in &samples {
         let Some(t) = read_truth(truth, s) else { continue };
@@ -204,13 +205,15 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
                 tools.push(("T1K", tk.get(g).cloned().unwrap_or_default()));
             }
             for (tool, cs) in tools {
-                let e = d3.entry(tool).or_default();
-                e[0] += (titems.is_empty() == cs.is_empty()) as usize;
-                e[1] += 1;
                 let found = titems.iter().filter(|ti| ti.iter().any(|x| cs.contains(x))).count();
-                e[2] += found;
-                e[3] += titems.len();
-                e[4] += cs.iter().filter(|c| !titems.iter().any(|ti| ti.contains(*c))).count();
+                let extra = cs.iter().filter(|c| !titems.iter().any(|ti| ti.contains(*c))).count();
+                for e in [d3.entry(tool).or_default(), d3g.entry((tool, g.clone())).or_default()] {
+                    e[0] += (titems.is_empty() == cs.is_empty()) as usize;
+                    e[1] += 1;
+                    e[2] += found;
+                    e[3] += titems.len();
+                    e[4] += extra;
+                }
             }
         }
     }
@@ -225,5 +228,9 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
     println!("tool\tpresence_ok\tpresence_n\tdistinct3_found\tdistinct3_truth\tdistinct3_extra");
     for (tool, e) in &d3 {
         println!("{tool}\t{}\t{}\t{}\t{}\t{}", e[0], e[1], e[2], e[3], e[4]);
+    }
+    // the same per gene, rows TOOL/GENE
+    for ((tool, g), e) in &d3g {
+        println!("{tool}/{g}\t{}\t{}\t{}\t{}\t{}", e[0], e[1], e[2], e[3], e[4]);
     }
 }

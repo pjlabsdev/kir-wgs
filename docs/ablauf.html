@@ -48,27 +48,27 @@ svg text{font-family:"IBM Plex Mono",ui-monospace,monospace;fill:currentColor}
 <script type="application/json" id="schema-data">
 {
  "lanes": [
-  {"y": 22, "label": "EINMAL: EINRICHTUNG"},
-  {"y": 232, "label": "JE PROBE: LAUF"},
-  {"y": 560, "label": "PROTOKOLL"}
+  {"y": 22, "label": "EINMAL: EINRICHTUNG", "label_en": "ONCE: SET-UP"},
+  {"y": 232, "label": "JE PROBE: LAUF", "label_en": "PER SAMPLE: RUN"},
+  {"y": 560, "label": "PROTOKOLL", "label_en": "RUN LOG"}
  ],
  "boxes": [
-  {"id": "dat", "x": 20, "y": 44, "w": 170, "h": 60, "kind": "in", "title": "kir.dat", "lines": ["IPD-KIR 2.15.0"]},
-  {"id": "flank", "x": 20, "y": 130, "w": 170, "h": 60, "kind": "in", "title": "Flanken", "lines": ["GRCh38, im Programm"]},
-  {"id": "build", "x": 230, "y": 44, "w": 220, "h": 146, "kind": "step", "title": "kir-wgs build-db", "lines": ["Allele, Exons lesen", "nur CDS bekannt:", "Introns vom nächsten", "genomischen Allel", "Kopienzahl-31-mere je Gen"]},
-  {"id": "db", "x": 490, "y": 110, "w": 460, "h": 80, "kind": "data", "title": "ref/kirdb/kirdb.json.gz", "lines": ["2285 Allele, 16 Kopienzahl-Gruppen,", "genspezifische 31-mere, Flanken-31-mere"]},
-  {"id": "fq", "x": 20, "y": 256, "w": 140, "h": 70, "kind": "in", "title": "FASTQ", "lines": ["R1 und R2,", "gzip oder roh"]},
-  {"id": "bam", "x": 20, "y": 400, "w": 140, "h": 80, "kind": "in", "title": "BAM / CRAM", "lines": ["mit Index;", "CRAM: + Referenz"]},
-  {"id": "rfq", "x": 185, "y": 256, "w": 160, "h": 70, "kind": "step", "title": "Lesen FASTQ", "lines": ["alle Paare,", "Namen gleich?"]},
-  {"id": "rbam", "x": 185, "y": 400, "w": 160, "h": 80, "kind": "step", "title": "Lesen BAM/CRAM", "lines": ["chr19 54,4-55,1 Mb,", "chr19-ALT, unmapped"]},
-  {"id": "col", "x": 370, "y": 256, "w": 160, "h": 224, "kind": "step", "title": "Sammeln", "lines": ["je Paar:", "Kopienzahl- und", "Flanken-31-mere", "zählen;", "Paar behalten, wenn", "ein Mate >= 20", "31-mere mit einem", "KIR-Allel teilt"]},
-  {"id": "cn", "x": 555, "y": 290, "w": 160, "h": 156, "kind": "core", "title": "Kopienzahl", "lines": ["je Gen:", "2 x Median Gen-", "31-mere / Median", "Flanken, gerundet;", "unsicher, wenn", "> 0,3 daneben"]},
-  {"id": "al", "x": 740, "y": 256, "w": 160, "h": 224, "kind": "core", "title": "Allele", "lines": ["Vertreter je", "3-stelliger Gruppe,", "Editdistanz je", "Paar und Allel,", "Mischmodell über", "alle Kopien,", "Paarsuche, Rand 7:", "gemeinsamer Anfang"]},
-  {"id": "wr", "x": 925, "y": 256, "w": 120, "h": 224, "kind": "step", "title": "Schreiben", "lines": ["4 Dateien"]},
-  {"id": "o1", "x": 1070, "y": 256, "w": 170, "h": 50, "kind": "out", "title": "PREFIX.tsv, .json", "lines": []},
-  {"id": "o3", "x": 1070, "y": 336, "w": 170, "h": 50, "kind": "out", "title": ".report.json", "lines": []},
-  {"id": "o4", "x": 1070, "y": 416, "w": 170, "h": 50, "kind": "out", "title": ".html (DE/EN)", "lines": []},
-  {"id": "log", "x": 370, "y": 584, "w": 870, "h": 60, "kind": "out", "title": "PREFIX.log.jsonl und .log.txt", "lines": ["Kopf, jeder Schritt mit Zählungen, jede Entscheidung mit Grund und Wert, Fehlercodes"]}
+  {"id": "dat", "x": 20, "y": 44, "w": 170, "h": 60, "kind": "in", "title": "kir.dat", "lines": ["IPD-KIR 2.15.0"], "title_en": "kir.dat", "lines_en": ["IPD-KIR 2.15.0"]},
+  {"id": "flank", "x": 20, "y": 130, "w": 170, "h": 60, "kind": "in", "title": "Flanken", "lines": ["GRCh38, im Programm"], "title_en": "Flanks", "lines_en": ["GRCh38, in the program"]},
+  {"id": "build", "x": 230, "y": 44, "w": 220, "h": 146, "kind": "step", "title": "kir-wgs build-db", "lines": ["Allele, Exons lesen", "nur CDS bekannt:", "Introns vom nächsten", "genomischen Allel", "Kopienzahl-31-mere je Gen"], "title_en": "kir-wgs build-db", "lines_en": ["read alleles, exons", "CDS-only alleles:", "introns of the nearest", "genomic allele", "copy-number 31-mers"]},
+  {"id": "db", "x": 490, "y": 110, "w": 460, "h": 80, "kind": "data", "title": "ref/kirdb/kirdb.json.gz", "lines": ["2285 Allele, 16 Kopienzahl-Gruppen,", "genspezifische 31-mere, Flanken-31-mere"], "title_en": "ref/kirdb/kirdb.json.gz", "lines_en": ["2285 alleles, 16 copy-number groups,", "gene-specific and flank 31-mers"]},
+  {"id": "fq", "x": 20, "y": 256, "w": 140, "h": 70, "kind": "in", "title": "FASTQ", "lines": ["R1 und R2,", "gzip oder roh"], "title_en": "FASTQ", "lines_en": ["R1 and R2,", "gzip or plain"]},
+  {"id": "bam", "x": 20, "y": 400, "w": 140, "h": 80, "kind": "in", "title": "BAM / CRAM", "lines": ["mit Index;", "CRAM: + Referenz"], "title_en": "BAM / CRAM", "lines_en": ["with index;", "CRAM: + reference"]},
+  {"id": "rfq", "x": 185, "y": 256, "w": 160, "h": 70, "kind": "step", "title": "Lesen FASTQ", "lines": ["alle Paare,", "Namen gleich?"], "title_en": "Read FASTQ", "lines_en": ["all pairs,", "names equal?"]},
+  {"id": "rbam", "x": 185, "y": 400, "w": 160, "h": 80, "kind": "step", "title": "Lesen BAM/CRAM", "lines": ["chr19 54,4-55,1 Mb,", "chr19-ALT, unmapped"], "title_en": "Read BAM/CRAM", "lines_en": ["chr19 54.4-55.1 Mb,", "chr19 ALT, unmapped"]},
+  {"id": "col", "x": 370, "y": 256, "w": 160, "h": 224, "kind": "step", "title": "Sammeln", "lines": ["je Paar:", "Kopienzahl- und", "Flanken-31-mere", "zählen;", "Paar behalten, wenn", "ein Mate >= 20", "31-mere mit einem", "KIR-Allel teilt"], "title_en": "Collect", "lines_en": ["per pair:", "count copy-number", "and flank", "31-mers;", "keep the pair if", "one mate shares", "20 31-mers with", "a KIR allele"]},
+  {"id": "cn", "x": 555, "y": 290, "w": 160, "h": 156, "kind": "core", "title": "Kopienzahl", "lines": ["je Gen:", "2 x Median Gen-", "31-mere / Median", "Flanken, gerundet;", "unsicher, wenn", "> 0,3 daneben"], "title_en": "Copy number", "lines_en": ["per gene:", "2 x median gene", "31-mers / median", "flank, rounded;", "uncertain if", "> 0.3 away"]},
+  {"id": "al", "x": 740, "y": 256, "w": 160, "h": 224, "kind": "core", "title": "Allele", "lines": ["Vertreter je", "3-stelliger Gruppe,", "Editdistanz je", "Paar und Allel,", "Mischmodell über", "alle Kopien,", "Paarsuche, Rand 7:", "gemeinsamer Anfang"], "title_en": "Alleles", "lines_en": ["representative per", "3-digit group,", "edit distance per", "pair and allele,", "mixture model over", "all copies,", "pair search, margin", "7: common prefix"]},
+  {"id": "wr", "x": 925, "y": 256, "w": 120, "h": 224, "kind": "step", "title": "Schreiben", "lines": ["4 Dateien"], "title_en": "Write", "lines_en": ["4 files"]},
+  {"id": "o1", "x": 1070, "y": 256, "w": 170, "h": 50, "kind": "out", "title": "PREFIX.tsv, .json", "lines": [], "title_en": "PREFIX.tsv, .json", "lines_en": []},
+  {"id": "o3", "x": 1070, "y": 336, "w": 170, "h": 50, "kind": "out", "title": ".report.json", "lines": [], "title_en": ".report.json", "lines_en": []},
+  {"id": "o4", "x": 1070, "y": 416, "w": 170, "h": 50, "kind": "out", "title": ".html (DE/EN)", "lines": [], "title_en": ".html (DE/EN)", "lines_en": []},
+  {"id": "log", "x": 370, "y": 584, "w": 870, "h": 60, "kind": "out", "title": "PREFIX.log.jsonl und .log.txt", "lines": ["Kopf, jeder Schritt mit Zählungen, jede Entscheidung mit Grund und Wert, Fehlercodes"], "title_en": "PREFIX.log.jsonl and .log.txt", "lines_en": ["header, every step with counts, every decision with reason and value, error codes"]}
  ],
  "arrows": [
   {"from": "dat", "to": "build", "route": "h"},
