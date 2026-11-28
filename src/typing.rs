@@ -316,7 +316,9 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                     // e without both copies
                     let mut e0 = e.clone();
                     for (k, &r) in members[g].iter().enumerate() {
-                        e0[r] -= w(g, k, o1) + w(g, k, o2);
+                        // never below 0: rounding can leave -1e-17 where both copies held all
+                        // weight, and with a small floor ln(negative) is NaN (seen with KIR_FLOOR=9)
+                        e0[r] = (e0[r] - (w(g, k, o1) + w(g, k, o2))).max(0.0);
                     }
                     let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain(&e0, g, None, j), j)).collect();
                     single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
@@ -408,8 +410,10 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     // two copies of one group: other pairs within the margin are not ruled out either (the reads
     // often cannot tell {A, B} from {C, D} when A+B and C+D carry the same bases at every site and
     // the sites are farther apart than a read pair); each allele of such a pair goes to the copy
-    // whose call it shares the longer name prefix with
-    for s1 in 0..slots.len() {
+    // whose call it shares the longer name prefix with (KIR_PAIR_CERT=0: off; on the 25 development
+    // samples it lowered "3 digits certain but wrong" without changing a call)
+    let pc = std::env::var("KIR_PAIR_CERT").map_or(true, |v| v != "0");
+    for s1 in 0..if pc { slots.len() } else { 0 } {
         for s2 in s1 + 1..slots.len() {
             if slots[s1].0 != slots[s2].0 {
                 continue;
@@ -418,7 +422,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
             let (o1, o2) = (slots[s1].1, slots[s2].1);
             let mut e0 = e.clone();
             for (k, &r) in members[g].iter().enumerate() {
-                e0[r] -= w(g, k, o1) + w(g, k, o2);
+                e0[r] = (e0[r] - (w(g, k, o1) + w(g, k, o2))).max(0.0);
             }
             let score = |a: usize, b: usize| -> f64 { members[g].iter().enumerate().map(|(k, &r)| { let base = e0[r] + floor; (base + w(g, k, a) + w(g, k, b)).ln() - base.ln() }).sum() };
             let cur = score(o1, o2);

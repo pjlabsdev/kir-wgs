@@ -185,6 +185,7 @@ pub const KNOBS: &[(&str, &str)] = &[
     ("KIR_MARGIN", "7 (log-likelihood margin for alleles not ruled out)"),
     ("KIR_PAIR", "on (joint search over two copies of a gene)"),
     ("KIR_LEN", "on (pair probability divided by the allele length)"),
+    ("KIR_PAIR_CERT", "on (other allele pairs within the margin count as not ruled out)"),
     ("KIR_TRACE", "none"),
     ("KIR_FORCE", "none (debugging)"),
     ("KIR_DEBUG", "none (debugging)"),

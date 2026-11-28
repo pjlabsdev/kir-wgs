@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use kir-wgs, please cite it as below."
+title: "kir-wgs: KIR copy number and allele typing from whole-genome sequencing with a per-copy statement of what is certain"
+type: software
+authors:
+  - family-names: Jungwirth
+    given-names: Peter
+    affiliation: PJ Labs
+repository-code: "https://github.com/pjlabsdev/kir-wgs"
+license: MIT
+version: 0.1.0
+keywords: [KIR, killer-cell immunoglobulin-like receptor, copy number, whole-genome sequencing, KIR typing, IPD-KIR, Rust]

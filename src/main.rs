@@ -7,7 +7,10 @@ fn usage() -> ! {
   kir-wgs DBDIR R1.fq.gz R2.fq.gz OUTPREFIX [threads]
   kir-wgs DBDIR INPUT.bam|INPUT.cram OUTPREFIX [threads] [REF.fa (CRAM)]
   kir-wgs build-db kir.dat DBDIR
+  kir-wgs html PREFIX.json   (result page again)
+  kir-wgs report PREFIX.json [--text de|en]   (report part PREFIX.report.json again, optionally as text)
   kir-wgs diag OUTPREFIX   (run log and version as OUTPREFIX.diag.tar for a bug report)
+  kir-wgs mcp   (MCP server over stdio for Claude and other agents)
   (--trace GENE[,GENE] follows these genes in detail in the run log)",
         env!("CARGO_PKG_VERSION")
     );
@@ -86,7 +89,16 @@ fn main() {
     runlog::set_trace(trace.clone());
     match a.get(1).map(|s| s.as_str()) {
         Some("--version") | Some("-V") => println!("kir-wgs {}", env!("CARGO_PKG_VERSION")),
+        // for the start file: can this program read the database? (exit 0 yes, 1 no)
+        Some("--check-db") => match a.get(2).map(|d| db::load(d)) {
+            Some(Ok(d)) => println!("kir-wgs database {} IPD-KIR {}", d.schema, d.release),
+            Some(Err(e)) => errors::fail("KW-E003", &e),
+            None => errors::fail("KW-E001", "usage: kir-wgs --check-db DBDIR"),
+        },
         Some("diag") => runlog::diag(&a[2..]),
+        Some("mcp") => kirwgs::mcp::run(),
+        Some("html") => kirwgs::html::run(&a[2..]),
+        Some("report") => kirwgs::report::run(&a[2..]),
         Some("build-db") => {
             if a.len() != 4 {
                 errors::fail("KW-E001", "usage: kir-wgs build-db kir.dat DBDIR");
@@ -192,7 +204,11 @@ fn run(a: &[String], trace: Vec<String>) {
     if let Err(e) = kirwgs::output::write(&out, &res) {
         errors::fail("KW-E020", &e);
     }
-    let outputs: Vec<String> = ["tsv", "json"].iter().map(|e| format!("{}.{e}", base(&out))).collect();
+    // the report part for the overall report of Genome (genome.report.v1) and the page, from PREFIX.json
+    if let Err(e) = kirwgs::html::write(&out) {
+        errors::fail("KW-E020", &format!("cannot write the result page: {e}"));
+    }
+    let outputs: Vec<String> = ["tsv", "json", "report.json", "html"].iter().map(|e| format!("{}.{e}", base(&out))).collect();
     st.end(json!({"files": outputs.len()}));
     log("total");
     runlog::finish(true, outputs);
