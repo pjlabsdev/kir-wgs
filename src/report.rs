@@ -38,7 +38,7 @@ const MSG: &[(&str, &str, &str)] = &[
     ("sec-references", "Literatur", "References"),
     ("kir-genotype-aa", "KIR-Genotyp A/A: kein Gen, das nur B-Haplotypen tragen", "KIR genotype A/A: no gene that only B haplotypes carry"),
     ("kir-genotype-bx", "KIR-Genotyp B/x: vorhanden sind { $genes }", "KIR genotype B/x: present are { $genes }"),
-    ("kir-gene", "{ $gene }: { $copies } Kopien, { $alleles }", "{ $gene }: { $copies } copies, { $alleles }"),
+    ("kir-gene", "{ $gene }, Kopienzahl { $copies }: { $alleles }", "{ $gene }, copy number { $copies }: { $alleles }"),
     ("kir-gene-absent", "{ $gene }: nicht vorhanden", "{ $gene }: absent"),
     ("kir-cn-uncertain", "{ $gene }: Kopienzahl unsicher (Verhältnis { $ratio })", "{ $gene }: copy number uncertain (ratio { $ratio })"),
     ("certainty-res", "gesichert bis { $res }", "certain up to { $res }"),
@@ -380,7 +380,7 @@ mod tests {
         }
         let en = text(&part, false);
         assert!(en.contains("KIR genotype B/x: present are KIR2DS2"), "{en}");
-        assert!(en.contains("KIR2DL1: 2 copies, KIR2DL1*00302, KIR2DL1*002 [certain up to 5 digits (coding sequence); certain up to 3 digits (protein)]"), "{en}");
+        assert!(en.contains("KIR2DL1, copy number 2: KIR2DL1*00302, KIR2DL1*002 [certain up to 5 digits (coding sequence); certain up to 3 digits (protein)]"), "{en}");
         assert!(en.contains("KIR3DS1: absent"), "{en}");
         assert!(en.contains("KIR2DS4: copy number uncertain (ratio 1.50)"), "{en}");
         assert_eq!(part["quality"]["ok"], false);
