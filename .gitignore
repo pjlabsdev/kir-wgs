@@ -1,0 +1,13 @@
+target/
+*.fq.gz
+*.bam
+*.cram
+hladb.json.gz
+panel.fa
+panel.fa.mask.bed
+hla.dat
+__pycache__/
+*.pyc
+start/hla-wgs
+start/hla-wgs.exe
+start/ref/
