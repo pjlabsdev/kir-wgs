@@ -24,7 +24,10 @@ the unseen set is measured once with a frozen version.
 | `db-stat KIR.DAT` | alleles per gene, genomic and coding |
 | `kir-contigs KIR.DAT OUT.fa < ASM.fa` | the KIR region of an assembly: contigs with KIR 31-mers, cropped to 30 kb around them |
 | `truth KIR.DAT SAMPLE HAP REGION.fa` | gene copies and nearest alleles of one haplotype (TSV on stdout) |
-| `eval TRUTHDIR OUTDIR LIST [T1KDIR]` | copy number and alleles against the truth; tables on stdout, every error on stderr |
+| `eval TRUTHDIR OUTDIR LIST [T1KDIR]` | copy number and alleles against the truth; tables on stdout (per gene, per tool, and per tool and gene as rows `TOOL/GENE`), every error on stderr |
+| `bench LIST REPS RAW.tsv NAME=CMD ...` | run time: every command (`{s}` is the sample) through `sh -c`, tools alternating, wall and CPU time and peak memory from wait4, load average before each run; resumable (macOS, Linux) |
+| `timing RAW.tsv` | per tool the median over samples of the per-sample median, and the largest peak memory |
+| `paper [--version V] [--date D] [--doi DOI] [--typ OUT.typ]` | the software report as PDF on stdout, typeset with Typst from the files under `results` (`cargo build --release --features paper`); `KIR_RESULTS` sets another results folder |
 
 ## Comparison
 
