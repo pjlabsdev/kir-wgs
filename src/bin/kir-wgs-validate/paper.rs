@@ -368,7 +368,7 @@ fn values(res: &str, version: &str, date: &str, doi: &str) -> (HashMap<String, S
 }
 
 pub fn main(a: &[&str]) {
-    let (mut version, mut date, mut doi, mut typ, mut html) = (env!("CARGO_PKG_VERSION").to_string(), "November 2026".to_string(), "10.5281/zenodo.24661387".to_string(), None, None);
+    let (mut version, mut date, mut doi, mut typ, mut html) = (env!("CARGO_PKG_VERSION").to_string(), "November 2026".to_string(), "10.5281/zenodo.24661388".to_string(), None, None);
     let mut i = 0;
     while i < a.len() {
         let v = a.get(i + 1).map(|s| s.to_string()).unwrap_or_else(|| panic!("{} needs a value", a[i]));

@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 
 /// concept DOI of kir-wgs on Zenodo (all versions)
-pub const DOI: &str = "10.5281/zenodo.24661387";
+pub const DOI: &str = "10.5281/zenodo.24661388";
 pub const REPO: &str = "https://github.com/pjlabsdev/kir-wgs";
 
 const FONT400: &[u8] = include_bytes!("fonts/plex-mono-400.woff2");
