@@ -1,10 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Result page `PREFIX.html` in the look of the hla-wgs page: head card with report number and quality, tabs “Result” and “Details per gene”, summary cards, explanations on hover. New inline SVG graphics: gene map of the KIR region (copies per gene, A and B genes, framework genes), copy-number plot (ratio per gene against whole numbers with the ±0.3 band), resolution chart, and per gene copy a diagram of the allele name (digits 1–3, 4–5, 6–7, supported or not).
-- Gene map by locus: alleles of one locus stacked (KIR2DL2/2DL3, KIR3DL1/3DS1; KIR2DS1 and KIR2DS4 are loci of their own, after Gourraud et al. 2010), KIR2DL5, KIR2DS3 and KIR2DS5 apart as genes whose half changes; copy number certain when the ratio is less than 0.3 from a whole number (texts now say so); flank depth described as the median k-mer count of the flank 31-mers.
-
 ## 1.0.0 (2026-11-29)
 
 First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
@@ -33,3 +28,5 @@ First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
 - Run time on the reads of the KIR region (5 samples, 4 threads): kir-wgs 15.4 s wall, 465 MB; T1K 19.4 s, 755 MB.
 - Result page and report part, wording checked against code and nomenclature: a copy whose whole name is certain reads "the whole name" (names have 3, 5 or 7 digits); the run quality asks for a flank depth of at least 8, the lowest depth with known truth in validation/results/depth (2 before); the method text names the rule for new coding sites; loci with two forms are marked in the gene map; the page prints readably when the system uses a dark scheme.
 - Software report as PDF and HTML (`docs/paper`, `kir-wgs-validate paper --html`).
+- Result page `PREFIX.html` in the look of the hla-wgs page: head card with report number and quality, tabs “Result” and “Details per gene”, summary cards, explanations on hover. New inline SVG graphics: gene map of the KIR region (copies per gene, A and B genes, framework genes), copy-number plot (ratio per gene against whole numbers with the ±0.3 band), resolution chart, and per gene copy a diagram of the allele name (digits 1–3, 4–5, 6–7, supported or not).
+- Gene map by locus: alleles of one locus stacked (KIR2DL2/2DL3, KIR3DL1/3DS1; KIR2DS1 and KIR2DS4 are loci of their own, after Gourraud et al. 2010), KIR2DL5, KIR2DS3 and KIR2DS5 apart as genes whose half changes; copy number certain when the ratio is less than 0.3 from a whole number (texts now say so); flank depth described as the median k-mer count of the flank 31-mers.
