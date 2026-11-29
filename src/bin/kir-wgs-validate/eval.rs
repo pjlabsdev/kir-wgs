@@ -176,12 +176,14 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
                         if !tc.same3.is_empty() {
                             x.known3 += 1;
                             x.ok3 += e3 as usize;
-                            if res != "gene" {
-                                x.cert3 += 1;
-                                x.cert3_wrong += !e3 as usize;
-                            }
                         }
-                        if (res == "5" || res == "7") && !tc.same5.is_empty() {
+                        // a certain statement is wrong also when the copy carries a protein (or a
+                        // coding sequence) that is not in IPD-KIR: the name stated is not its name
+                        if res != "gene" {
+                            x.cert3 += 1;
+                            x.cert3_wrong += !e3 as usize;
+                        }
+                        if res == "5" || res == "7" {
                             x.cert5 += 1;
                             x.cert5_wrong += !e5 as usize;
                         }

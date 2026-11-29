@@ -190,7 +190,15 @@ fn run(a: &[String], trace: Vec<String>) {
     log(&format!("flank median {fm}"));
 
     let st = runlog::begin("typing");
-    let ty = kirwgs::typing::run(&db, &inp.pairs, &cn, &|m| log(&m));
+    let mut ty = kirwgs::typing::run(&db, &inp.pairs, &cn, &|m| log(&m));
+    let nv = kirwgs::novel::check(&db, &inp.pairs, &ty.copies, &|m| log(&m));
+    for (c, (cap, sites)) in ty.copies.iter_mut().zip(nv) {
+        c.cap = cap;
+        c.novel = sites;
+        if let Some(cap) = c.cap {
+            runlog::decision("typing", &c.group, &format!("{} is a new allele near this name", c.allele), if cap == "3" { "reads carry a new coding site that keeps the amino acid: certain at most at 3 digits" } else { "reads carry a new coding site: only the gene is certain" }, json!({"sites": c.novel}));
+        }
+    }
     for c in &ty.copies {
         runlog::trace(&c.group, "copy", json!({"allele": c.allele, "equal": c.equal, "close": c.close}));
     }

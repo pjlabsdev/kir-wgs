@@ -21,6 +21,8 @@ pub struct CopyOut {
     pub equal: Vec<String>,
     /// alleles not ruled out (fit within the margin)
     pub close: Vec<String>,
+    /// new coding sites: positions where the reads of this copy differ from the call (crate::novel)
+    pub novel: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -57,8 +59,15 @@ pub fn build(sample: &str, release: &str, pairs: usize, kept: usize, flank: f64,
         .copies
         .iter()
         .map(|c| {
-            let (cert, res) = certain(&c.allele, &c.close);
-            CopyOut { group: c.group.clone(), gene: c.allele.split('*').next().unwrap_or("").to_string(), allele: c.allele.clone(), certain: cert, resolution: res, equal: c.equal.clone(), close: c.close.clone() }
+            let (mut cert, mut res) = certain(&c.allele, &c.close);
+            // a new coding site: the coding sequence is not the call's, and the protein only if the
+            // site keeps the amino acid
+            match c.cap {
+                Some("gene") if res != "gene" => (cert, res) = (crate::db::cn_group(c.allele.split('*').next().unwrap_or("")).to_string(), "gene".into()),
+                Some("3") if res == "5" || res == "7" => (cert, res) = (field(&c.allele, 1), "3".into()),
+                _ => {}
+            }
+            CopyOut { group: c.group.clone(), gene: c.allele.split('*').next().unwrap_or("").to_string(), allele: c.allele.clone(), certain: cert, resolution: res, equal: c.equal.clone(), close: c.close.clone(), novel: c.novel.clone() }
         })
         .collect();
     Result {

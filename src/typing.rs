@@ -38,6 +38,10 @@ pub struct Copy {
     pub equal: Vec<String>,
     /// alleles whose fit in place of this one is less than the margin worse (includes equal)
     pub close: Vec<String>,
+    /// new coding sites of this copy (crate::novel), and the resolution they cap the name at
+    pub novel: Vec<String>,
+    #[serde(skip)]
+    pub cap: Option<&'static str>,
 }
 
 pub struct Typing {
@@ -58,6 +62,12 @@ fn length_norm() -> bool {
 /// joint search over two copies of one group (KIR_PAIR=0 switches it off)
 fn pair_search() -> bool {
     std::env::var("KIR_PAIR").map_or(true, |v| v != "0")
+}
+
+/// candidates of the pair search for what is not ruled out: one allele per set of equal exons
+/// (KIR_PAIR_CLASS=0: the 40 best alleles, as before)
+fn pair_class() -> bool {
+    std::env::var("KIR_PAIR_CLASS").map_or(true, |v| v != "0")
 }
 
 /// log-likelihood margin below which another allele in place of a call is not ruled out
@@ -128,20 +138,30 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     // allele sequences trimmed to the gene body, and the same with every base outside the exons
     // the entry has set to N (matches anything): the exon-only view decides between alleles known
     // only by their coding sequence (whose introns are the backbone's) and genomic ones
-    let mut seqs: Vec<Vec<u8>> = vec![];
-    let mut masked: Vec<Vec<u8>> = vec![];
-    for a in &db.alleles {
-        let b = a.seq.as_bytes();
-        let st = a.exons.iter().chain(a.filled.iter()).map(|e| e.1).min().unwrap_or(0).saturating_sub(BODY_PAD);
-        let en = (a.exons.iter().chain(a.filled.iter()).map(|e| e.2).max().unwrap_or(b.len()) + BODY_PAD).min(b.len());
-        seqs.push(b[st..en].to_vec());
+    let body = |seq: &str, exons: &[(u32, usize, usize)], filled: &[(u32, usize, usize)]| -> (Vec<u8>, Vec<u8>) {
+        let b = seq.as_bytes();
+        let st = exons.iter().chain(filled.iter()).map(|e| e.1).min().unwrap_or(0).saturating_sub(BODY_PAD);
+        let en = (exons.iter().chain(filled.iter()).map(|e| e.2).max().unwrap_or(b.len()) + BODY_PAD).min(b.len());
         let mut m = vec![b'N'; en - st];
         // exons filled in from the backbone are part of the assumed sequence: shown, not free
-        for e in a.exons.iter().chain(a.filled.iter()) {
+        for e in exons.iter().chain(filled.iter()) {
             for p in e.1.max(st)..e.2.min(en) {
                 m[p - st] = b[p];
             }
         }
+        (b[st..en].to_vec(), m)
+    };
+    let mut seqs: Vec<Vec<u8>> = vec![];
+    let mut masked: Vec<Vec<u8>> = vec![];
+    // an entry that lacks introns is typed on its completed sequence (db::Alt). Taking the better
+    // of the entry and the completed sequence per pair made such alleles fit everything (22
+    // development samples: 37 calls changed, KIR2DL5B*003 and KIR2DS4*0010109 called everywhere)
+    for a in &db.alleles {
+        let (f, m) = match &a.alt {
+            Some(x) => body(&x.seq, &x.exons, &x.filled),
+            None => body(&a.seq, &a.exons, &a.filled),
+        };
+        seqs.push(f);
         masked.push(m);
     }
     let mates: Vec<[&[u8]; 2]> = pairs.iter().map(|p| [p.seq[0].as_slice(), p.seq[1].as_slice()]).collect();
@@ -472,7 +492,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                 }
             }
             eq.sort();
-            Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq, close }
+            Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq, close, novel: vec![], cap: None }
         })
         .collect();
     // two copies of one group: other pairs within the margin are not ruled out either (the reads
@@ -500,7 +520,13 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                 };
                 let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain_in(wf, &e0, g, None, j), j)).collect();
                 single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
-                let top: Vec<usize> = single.iter().take(PAIR_TOP).map(|x| x.1).collect();
+                // alleles with the same exons fit the same in the exon view: one of each takes a
+                // place among the candidates, or the 7-digit variants of two coding sequences fill
+                // all of them (KIR2DL4 in HG02074: truth 00102 + 00602, called 00103 + 00603 as
+                // certain; the two pairs differ in which copy carries c.1023, too far from the
+                // other sites for a read pair, and 00102 was not among the 40)
+                let mut seen: ahash::AHashSet<&[u8]> = ahash::AHashSet::new();
+                let top: Vec<usize> = single.iter().map(|x| x.1).filter(|&j| !(ce && pair_class()) || seen.insert(masked[cand[g][j]].as_slice())).take(PAIR_TOP).collect();
                 let mut combos = vec![];
                 for x in 0..top.len() {
                     for y in x..top.len() {

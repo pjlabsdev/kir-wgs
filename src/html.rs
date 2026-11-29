@@ -135,6 +135,11 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
             if !eq.is_empty() || !cl.is_empty() {
                 s.push_str(&format!("<details><summary>{} {}, {} {}</summary><div class=\"sm\">{}: {}<br>{}: {}</div></details>", eq.len(), t("gleich gut", "equally good"), cl.len(), t("nicht ausgeschlossen", "not ruled out"), k("col-equal"), if eq.is_empty() { "-".into() } else { eq.join(", ") }, t("Nicht ausgeschlossen", "Not ruled out"), if cl.is_empty() { "-".into() } else { cl.join(", ") }));
             }
+            // new coding sites: the copy is a new allele near the call
+            let nv = list(&x["novel"]).iter().map(|e| esc(&val(e))).collect::<Vec<_>>();
+            if !nv.is_empty() {
+                s.push_str(&format!("<div class=\"sm\">{}: {}</div>", t("Neue Stelle in der kodierenden Sequenz (neues Allel nahe dem genannten)", "New site in the coding sequence (a new allele near the one named)"), nv.join("; ")));
+            }
             s
         }).collect();
         let res: Vec<String> = mine.iter().map(|x| r(&serde_json::json!({"key": format!("res-{}", x["resolution"].as_str().unwrap_or("gene"))}))).collect();

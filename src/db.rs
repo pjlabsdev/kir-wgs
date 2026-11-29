@@ -31,6 +31,100 @@ pub struct Allele {
     #[serde(default)]
     pub filled: Vec<(u32, usize, usize)>,
     pub cds: String,
+    /// the same allele with the introns its entry (or its backbone's) lacks taken from the nearest
+    /// complete genomic allele; typing uses it in place of seq
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alt: Option<Alt>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Alt {
+    pub seq: String,
+    pub exons: Vec<(u32, usize, usize)>,
+    pub filled: Vec<(u32, usize, usize)>,
+}
+
+/// KIR_FILL_INTRONS=0: no completed sequences (the earlier database, byte for byte)
+fn fill_introns() -> bool {
+    std::env::var("KIR_FILL_INTRONS").map_or(true, |v| v != "0")
+}
+
+/// an intron counts as incomplete when it is this much shorter than the complete allele's
+const SHORT: usize = 100;
+
+/// a gene sequence with its exons (number, start, end), sorted by start
+#[derive(Clone)]
+struct Gseq {
+    seq: Vec<u8>,
+    exons: Vec<(u32, usize, usize)>,
+}
+
+fn gseq(a: &kirdb::Allele) -> Gseq {
+    let mut exons: Vec<(u32, usize, usize)> = a.exons.iter().filter(|e| e.en <= a.seq.len()).map(|e| (e.num, e.st, e.en)).collect();
+    exons.sort_by_key(|e| e.1);
+    Gseq { seq: a.seq.clone(), exons }
+}
+
+/// lengths of the introns between exons that follow each other in a and in b: (index in a, a's, b's
+/// interval)
+fn introns<'a>(a: &'a Gseq, b: &'a Gseq) -> impl Iterator<Item = (usize, usize, (usize, usize))> + 'a {
+    (0..a.exons.len().saturating_sub(1)).filter_map(move |i| {
+        let (x, y) = (a.exons[i], a.exons[i + 1]);
+        let j = b.exons.iter().position(|e| e.0 == x.0)?;
+        let z = b.exons.get(j + 1)?;
+        (z.0 == y.0).then(|| (i, y.1 - x.2, (b.exons[j].2, z.1)))
+    })
+}
+
+/// a with every intron that is at least SHORT shorter than b's replaced by b's; None when a lacks
+/// nothing
+fn completed(a: &Gseq, b: &Gseq) -> Option<Gseq> {
+    let take: Vec<(usize, (usize, usize))> = introns(a, b).filter(|&(_, la, (s, e))| la + SHORT <= e - s).map(|(i, _, r)| (i, r)).collect();
+    if take.is_empty() {
+        return None;
+    }
+    let mut seq = vec![];
+    let mut exons = vec![];
+    let mut pos = 0;
+    for (i, &(num, st, en)) in a.exons.iter().enumerate() {
+        seq.extend_from_slice(&a.seq[pos..st]);
+        let s = seq.len();
+        seq.extend_from_slice(&a.seq[st..en]);
+        exons.push((num, s, seq.len()));
+        pos = en;
+        if let Some(&(_, (bs, be))) = take.iter().find(|t| t.0 == i) {
+            seq.extend_from_slice(&b.seq[bs..be]);
+            pos = a.exons[i + 1].1;
+        }
+    }
+    seq.extend_from_slice(&a.seq[pos..]);
+    Some(Gseq { seq, exons })
+}
+
+/// the exons an entry has placed into the backbone's exons of the same number: (sequence, exons,
+/// exons filled in from the backbone)
+fn place(a: &kirdb::Allele, bb: &Gseq) -> (Vec<u8>, Vec<(u32, usize, usize)>, Vec<(u32, usize, usize)>) {
+    let mut seq: Vec<u8> = vec![];
+    let mut exons = vec![];
+    let mut filled = vec![];
+    let mut pos = 0;
+    for &(num, bst, ben) in &bb.exons {
+        seq.extend_from_slice(&bb.seq[pos..bst]);
+        let st = seq.len();
+        match a.exons.iter().find(|x| x.num == num && x.en <= a.seq.len()) {
+            Some(x) => {
+                seq.extend_from_slice(&a.seq[x.st..x.en]);
+                exons.push((num, st, seq.len()));
+            }
+            None => {
+                seq.extend_from_slice(&bb.seq[bst..ben]);
+                filled.push((num, st, seq.len()));
+            }
+        }
+        pos = ben;
+    }
+    seq.extend_from_slice(&bb.seq[pos..]);
+    (seq, exons, filled)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -149,51 +243,86 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
     genes.dedup();
     // backbones: for an allele without introns the genomic allele of its gene with the nearest CDS
     let gen_by_gene: Vec<Vec<&kirdb::Allele>> = genes.iter().map(|g| src.iter().copied().filter(|a| &a.gene == g && a.genomic).collect()).collect();
+    // completed sequences: IPD-KIR has genomic entries without some introns or with only a part of
+    // one (KIR3DL3*005: no intron 1, 230 of 770 bases of intron 2; KIR2DL5B*003, *010, *011). The
+    // pairs of such an intron cannot be placed on the entry, and every one of them counts against
+    // it (HG02615, HG02965: truth 005 + 005, called 005 + 00205 as certain, 30 pairs). Such an
+    // entry gets a second sequence with the intron of the nearest genomic allele that has it.
+    let nearest = |cds: &[u8], pool: &[&kirdb::Allele], ok: &dyn Fn(&kirdb::Allele) -> bool| -> Option<usize> {
+        let mut best: Option<(u32, usize)> = None;
+        for (i, b) in pool.iter().enumerate() {
+            if !ok(b) {
+                continue;
+            }
+            let d = band_ed(cds, &b.cds_seq(), 60).unwrap_or(u32::MAX - 1);
+            if best.map_or(true, |x| d < x.0) {
+                best = Some((d, i));
+            }
+        }
+        best.map(|x| x.1)
+    };
+    let alt_gen: Vec<Vec<Option<Gseq>>> = gen_by_gene
+        .par_iter()
+        .map(|pool| {
+            if !fill_introns() {
+                return vec![None; pool.len()];
+            }
+            let gs: Vec<Gseq> = pool.iter().map(|a| gseq(a)).collect();
+            // complete: no intron SHORT shorter than the gene's median for that pair of exons
+            let mut med: std::collections::BTreeMap<(u32, u32), Vec<usize>> = Default::default();
+            for g in &gs {
+                for w in g.exons.windows(2) {
+                    med.entry((w[0].0, w[1].0)).or_default().push(w[1].1 - w[0].2);
+                }
+            }
+            for v in med.values_mut() {
+                v.sort();
+            }
+            let whole: Vec<bool> = gs.iter().map(|g| g.exons.windows(2).all(|w| { let v = &med[&(w[0].0, w[1].0)]; w[1].1 - w[0].2 + SHORT > v[v.len() / 2] })).collect();
+            (0..pool.len())
+                .map(|i| {
+                    if whole[i] {
+                        return None;
+                    }
+                    let cds = pool[i].cds_seq();
+                    let mut best: Option<(u32, usize)> = None;
+                    for j in (0..pool.len()).filter(|&j| whole[j]) {
+                        let d = band_ed(&cds, &pool[j].cds_seq(), 60).unwrap_or(u32::MAX - 1);
+                        if best.map_or(true, |x| d < x.0) {
+                            best = Some((d, j));
+                        }
+                    }
+                    completed(&gs[i], &gs[best?.1])
+                })
+                .collect()
+        })
+        .collect();
     let alleles: Vec<Allele> = src
         .par_iter()
         .map(|a| {
             let cds = a.cds_seq();
             let ex: Vec<(u32, usize, usize)> = a.exons.iter().map(|e| (e.num, e.st, e.en)).collect();
-            if a.genomic {
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap() };
-            }
             let gi = genes.iter().position(|g| g == &a.gene).unwrap();
+            if a.genomic {
+                let me = gen_by_gene[gi].iter().position(|b| std::ptr::eq(*b, *a)).unwrap();
+                let alt = alt_gen[gi][me].as_ref().map(|g| Alt { seq: String::from_utf8(g.seq.clone()).unwrap(), exons: g.exons.clone(), filled: vec![] });
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap(), alt };
+            }
             // nearest genomic allele by CDS (ties: first in file order)
-            let mut best: Option<(u32, &kirdb::Allele)> = None;
-            for b in &gen_by_gene[gi] {
-                let d = band_ed(&cds, &b.cds_seq(), 60).unwrap_or(u32::MAX - 1);
-                if best.map_or(true, |x| d < x.0) {
-                    best = Some((d, b));
-                }
-            }
-            let Some((_, bb)) = best else {
+            let Some(bi) = nearest(&cds, &gen_by_gene[gi], &|_| true) else {
                 // a gene without any genomic allele: keep the coding sequence itself
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap() };
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap(), alt: None };
             };
+            let bb = gen_by_gene[gi][bi];
             // place every exon the entry has into the backbone's exon of the same number
-            let mut seq: Vec<u8> = vec![];
-            let mut exons = vec![];
-            let mut filled = vec![];
-            let mut pos = 0;
-            let mut bex: Vec<&kirdb::Exon> = bb.exons.iter().collect();
-            bex.sort_by_key(|e| e.st);
-            for e in bex {
-                seq.extend_from_slice(&bb.seq[pos..e.st]);
-                let st = seq.len();
-                match a.exons.iter().find(|x| x.num == e.num && x.en <= a.seq.len()) {
-                    Some(x) => {
-                        seq.extend_from_slice(&a.seq[x.st..x.en]);
-                        exons.push((e.num, st, seq.len()));
-                    }
-                    None => {
-                        seq.extend_from_slice(&bb.seq[e.st..e.en]);
-                        filled.push((e.num, st, seq.len()));
-                    }
-                }
-                pos = e.en;
-            }
-            seq.extend_from_slice(&bb.seq[pos..]);
-            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, filled, cds: String::from_utf8(cds).unwrap() }
+            let mut b0 = gseq(bb);
+            b0.exons = { let mut e: Vec<(u32, usize, usize)> = bb.exons.iter().map(|e| (e.num, e.st, e.en)).collect(); e.sort_by_key(|e| e.1); e };
+            let (seq, exons, filled) = place(a, &b0);
+            let alt = alt_gen[gi][bi].as_ref().map(|g| {
+                let (seq, exons, filled) = place(a, g);
+                Alt { seq: String::from_utf8(seq).unwrap(), exons, filled }
+            });
+            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, filled, cds: String::from_utf8(cds).unwrap(), alt }
         })
         .collect();
     // copy-number 31-mers

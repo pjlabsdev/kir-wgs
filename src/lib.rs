@@ -7,6 +7,7 @@ pub mod html;
 pub mod kern;
 pub mod kirdb;
 pub mod mcp;
+pub mod novel;
 pub mod output;
 pub mod reads;
 pub mod report;
