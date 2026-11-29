@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Result page `PREFIX.html` in the look of the hla-wgs page: head card with report number and quality, tabs “Result” and “Details per gene”, summary cards, explanations on hover. New inline SVG graphics: gene map of the KIR region (copies per gene, A and B genes, framework genes), copy-number plot (ratio per gene against whole numbers with the ±0.3 band), resolution chart, and per gene copy a diagram of the allele name (digits 1–3, 4–5, 6–7, supported or not).
+
 ## 1.0.0 (2026-11-29)
 
 First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
