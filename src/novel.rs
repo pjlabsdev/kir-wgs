@@ -129,6 +129,8 @@ struct Tally {
     /// depth from clean reads that fit only this allele
     udepth: AHashMap<(usize, usize), usize>,
     salt: AHashMap<(usize, usize, Vec<u8>), usize>,
+    /// sites of two alleles that the same place of a shared read gave: ((allele, position), (allele, position))
+    slink: ahash::AHashSet<((usize, usize), (usize, usize))>,
 }
 
 /// for every copy: (cap of the resolution, descriptions of the new sites); cap "3" when every new
@@ -237,6 +239,13 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                                     let Some(c) = c else { continue };
                                     if mm.iter().all(|o| o.1.iter().any(|y| y.0 == q)) {
                                         *t.salt.entry((*a, c, vec![b])).or_default() += 1;
+                                        for (a2, v2, _) in &mm {
+                                            for &(q2, c2, _) in v2 {
+                                                if let (true, Some(c2)) = (q2 == q && a2 != a, c2) {
+                                                    t.slink.insert(((*a, c), (*a2, c2)));
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -339,6 +348,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
             for (k, v) in b.salt {
                 *a.salt.entry(k).or_default() += v;
             }
+            a.slink.extend(b.slink);
             for (k, v) in b.alt {
                 let e = a.alt.entry(k).or_default();
                 e.0 += v.0;
@@ -365,7 +375,8 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
         .collect();
     sites.sort();
     // a site from reads shared between genes belongs to the gene whose own reads carry it too, when
-    // the own reads of the other gene show its known base there (KIR2DS2 c.5C>T was also put on
+    // the own reads of the other gene show its known base there; the two sites must come from the
+    // same place of the same shared reads (KIR2DS2 c.5C>T was also put on
     // KIR2DL2 and KIR2DL3: development set: certain statements 1098 to 1087 without this rule, 1093 with it, certain but wrong 14 in both)
     if shared_own() {
         let own = |s: &(usize, usize, Vec<u8>, usize, usize, usize)| (t.alt.get(&(s.0, s.1, s.2.clone())).map_or(0, |x| x.0), *t.depth.get(&(s.0, s.1)).unwrap_or(&0));
@@ -376,7 +387,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                 if std::env::var("KIR_NOVEL_DEBUG").map_or(false, |d| d == "shared") && is_shared(s) {
                     eprintln!("novshared\t{}\tc.{}\town {:?}\tall {} of {}", names[s.0], s.1 + 1, own(s), s.3, s.5);
                 }
-                is_shared(s) && own(s).0 == 0 && own(s).1 >= own_depth() && sites.iter().any(|o| group[o.0] != group[s.0] && is_shared(o) && o.2 == s.2 && own(o).0 >= 1)
+                is_shared(s) && own(s).0 == 0 && own(s).1 >= own_depth() && sites.iter().any(|o| group[o.0] != group[s.0] && is_shared(o) && o.2 == s.2 && t.slink.contains(&((s.0, s.1), (o.0, o.1))) && own(o).0 >= 1)
             })
             .collect();
         let mut i = 0;
