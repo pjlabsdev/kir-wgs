@@ -188,33 +188,37 @@ fn numbers_from_validation() {
     assert!(n >= 8, "only {n} numbers with a source");
 }
 
-/// the validation table of the README shows the numbers of validation/results/dev25/eval.tsv
+/// the validation tables of the README show the numbers of validation/results/{dev,check}/eval.tsv
 #[test]
 fn readme_numbers() {
     let r = std::fs::read_to_string(format!("{ROOT}/README.md")).unwrap();
-    let t = std::fs::read_to_string(format!("{ROOT}/validation/results/dev25/eval.tsv")).unwrap();
-    let get = |row: &str, col: &str| -> String {
-        let mut head: Vec<&str> = vec![];
-        for l in t.lines() {
-            let c: Vec<&str> = l.split('\t').collect();
-            if c[0] == "gene" || c[0] == "tool" {
-                head = c;
-            } else if c[0] == row {
-                if let Some(j) = head.iter().position(|h| *h == col) {
-                    return c[j].to_string();
+    for (set, label) in [("dev", "development"), ("check", "check")] {
+        let t = std::fs::read_to_string(format!("{ROOT}/validation/results/{set}/eval.tsv")).unwrap();
+        let get = |row: &str, col: &str| -> String {
+            let mut head: Vec<&str> = vec![];
+            for l in t.lines() {
+                let c: Vec<&str> = l.split('\t').collect();
+                if c[0] == "gene" || c[0] == "tool" {
+                    head = c;
+                } else if c[0] == row {
+                    if let Some(j) = head.iter().position(|h| *h == col) {
+                        return c[j].to_string();
+                    }
                 }
             }
+            panic!("{set} {row} {col}")
+        };
+        let n = t.lines().find_map(|l| l.strip_prefix("# samples\t")).unwrap().trim();
+        let a = r.find(&format!("| {n} {label} samples |")).unwrap_or_else(|| panic!("README.md has no table for {n} {label} samples"));
+        let table = &r[a..a + r[a..].find("\n\n").unwrap_or(r.len() - a)];
+        for want in [
+            format!("| copy number right | {} / {} genes |", get("all", "cn_ok"), get("all", "cn_n")),
+            format!("| alleles per copy right at 3 digits (known protein) | {} / {} |", get("all", "ok3"), get("all", "known3")),
+            format!("| certain at 3 digits but wrong | {} / {} |", get("all", "cert3_wrong"), get("all", "cert3")),
+            format!("| distinct 3-digit alleles found | {} / {} | {} / {} |", get("kir-wgs", "distinct3_found"), get("kir-wgs", "distinct3_truth"), get("T1K", "distinct3_found"), get("T1K", "distinct3_truth")),
+            format!("| distinct 3-digit alleles wrong (extra) | {} | {} |", get("kir-wgs", "distinct3_extra"), get("T1K", "distinct3_extra")),
+        ] {
+            assert!(table.contains(&want), "README.md ({set}) does not show: {want}");
         }
-        panic!("{row} {col}")
-    };
-    let n = t.lines().find_map(|l| l.strip_prefix("# samples\t")).unwrap().trim();
-    for want in [
-        format!("| {n} development samples |"),
-        format!("| copy number right | {} / {} genes |", get("all", "cn_ok"), get("all", "cn_n")),
-        format!("| alleles per copy right at 3 digits (known protein) | {} / {} |", get("all", "ok3"), get("all", "known3")),
-        format!("| distinct 3-digit alleles found | {} / {} | {} / {} |", get("kir-wgs", "distinct3_found"), get("kir-wgs", "distinct3_truth"), get("T1K", "distinct3_found"), get("T1K", "distinct3_truth")),
-        format!("| distinct 3-digit alleles wrong (extra) | {} | {} |", get("kir-wgs", "distinct3_extra"), get("T1K", "distinct3_extra")),
-    ] {
-        assert!(r.contains(&want), "README.md does not show: {want}");
     }
 }

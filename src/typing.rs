@@ -20,11 +20,14 @@ pub const MAX_PAIR_ED: u16 = 16;
 /// flank kept around the gene body of every allele: alleles differ in how much flanking sequence
 /// IPD-KIR has, and a read beyond the end of the shorter ones must not count against them
 pub const BODY_PAD: usize = 60;
-/// background probability of a pair under no copy (reads from elsewhere), as edits (KIR_FLOOR, default 6):
-/// it caps what one pair can add for an allele; at 14 a few pairs from elsewhere with 11 edits to
-/// KIR3DP1*001 (exon 2, which KIR3DP1*003 lacks) outweighed 77 pairs for *003 (HG00438)
+/// background probability of a pair under no copy (reads from elsewhere), as edits (KIR_FLOOR, default 1):
+/// it caps what one pair can add for an allele. At 14 a few pairs from elsewhere with 11 edits to
+/// KIR3DP1*001 (exon 2, which KIR3DP1*003 lacks) outweighed 77 pairs for *003 (HG00438); at 6 three
+/// such pairs still made HG03453 KIR3DP1*003 a *009. 78 development / 30 check samples, distinct
+/// 3-digit alleles found (extra): floor 6 1187 (115) / 445 (34), 4 1197 (98) / 447 (30), 3 1198 (94)
+/// / 451 (26), 2 1197 (91) / 451 (27), 1 1203 (82) / 455 (25), 0.5 1194 (80) / 452 (26)
 pub fn floor_ed() -> f64 {
-    std::env::var("KIR_FLOOR").ok().and_then(|v| v.parse().ok()).unwrap_or(6.0)
+    std::env::var("KIR_FLOOR").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0)
 }
 
 #[derive(Serialize, Clone)]

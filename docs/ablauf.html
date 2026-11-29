@@ -141,9 +141,9 @@ el('line',{x1,y1,x2,y2,stroke:'currentColor','stroke-width':1.2,'marker-end':'ur
 <table>
 <tr><th>Stufe</th><th>Was geschieht</th></tr>
 <tr><td>Vertreter</td><td>Ein Allel je 3-stelliger Gruppe; alle behaltenen Paare gegen alle Vertreter. Gruppen, die Reads am besten erklären, kommen weiter.</td></tr>
-<tr><td>Matrizen</td><td>Je Paar und Allel der vorhandenen Gene die Editdistanz beider Mates, halbglobal (Myers-Bitvektor). Zwei Sichten: ganzes Allel, und nur Exons (Introns maskiert); ein Edit in einem Intron zählt 0,125, im Exon 1.</td></tr>
-<tr><td>Mischmodell</td><td>Ein Paar stammt von einer der Kopien aller Gene; Gewicht exp(−4,6 × Kosten) geteilt durch die Allellänge, dazu ein Hintergrund von 6 Edits. Start gierig, dann eine Kopie nach der anderen verbessern, für zwei Kopien eines Gens die besten Paare gemeinsam (40 beste Einzelersatz-Allele).</td></tr>
-<tr><td>Sicherheit</td><td>Allele, deren Anpassung weniger als 7 Log-Likelihood-Einheiten schlechter ist, sind nicht ausgeschlossen, ebenso die Allele anderer Paare innerhalb dieses Randes. Der gesicherte Name ist der längste gemeinsame Anfang: 7 Stellen, 5 (kodierende Sequenz), 3 (Protein) oder nur das Gen.</td></tr>
+<tr><td>Matrizen</td><td>Je Paar und Allel der vorhandenen Gene die Editdistanz beider Mates, halbglobal (Myers-Bitvektor). Zwei Sichten: ganzes Allel, und nur Exons (Introns maskiert); ein Edit in einem Intron zählt 0,03, im Exon 1.</td></tr>
+<tr><td>Mischmodell</td><td>Ein Paar stammt von einer der Kopien aller Gene; Gewicht exp(−4,6 × Kosten) geteilt durch die Allellänge, dazu ein Hintergrund von 1 Edit (Reads von anderswo entscheiden so nicht zwischen Allelen). Start gierig, dann eine Kopie nach der anderen verbessern, für zwei Kopien eines Gens die besten Paare gemeinsam (40 beste Einzelersatz-Allele).</td></tr>
+<tr><td>Sicherheit</td><td>Allele, deren Anpassung weniger als 7 Log-Likelihood-Einheiten schlechter ist, sind nicht ausgeschlossen, ebenso die Allele anderer Paare innerhalb dieses Randes; gemessen nur an Exon-Edits, denn die Introns von Allelen, die nur als kodierende Sequenz bekannt sind, stammen vom Nachbarallel. Ein zweiter Durchgang mit Intron-Gewicht 0,125 muss zum selben Allel kommen, sonst zählt auch dessen Allel als nicht ausgeschlossen. Der gesicherte Name ist der längste gemeinsame Anfang: 7 Stellen, 5 (kodierende Sequenz), 3 (Protein) oder nur das Gen.</td></tr>
 </table>
 
 <h2 id="ausgabe">Ausgabe</h2>
@@ -157,7 +157,7 @@ el('line',{x1,y1,x2,y2,stroke:'currentColor','stroke-width':1.2,'marker-end':'ur
 </table>
 
 <h2 id="stand">Stand der Validierung</h2>
-<p>Auf <span data-v="dev25/eval.tsv:#:samples">25</span> Entwicklungsproben mit assemblierten Haplotypen (HPRC) stimmt die Kopienzahl bei <span data-v="dev25/eval.tsv:all:cn_ok">400</span> von <span data-v="dev25/eval.tsv:all:cn_n">400</span> Genen. Von den verschiedenen 3-stelligen Allelen findet kir-wgs <span data-v="dev25/eval.tsv:kir-wgs:distinct3_found">375</span> von <span data-v="dev25/eval.tsv:kir-wgs:distinct3_truth">398</span> mit <span data-v="dev25/eval.tsv:kir-wgs:distinct3_extra">29</span> falschen, T1K 1.0.10 <span data-v="dev25/eval.tsv:T1K:distinct3_found">372</span> mit <span data-v="dev25/eval.tsv:T1K:distinct3_extra">32</span> falschen.</p>
+<p>Auf <span data-v="dev/eval.tsv:#:samples">78</span> Entwicklungsproben mit assemblierten Haplotypen (HPRC) stimmt die Kopienzahl bei <span data-v="dev/eval.tsv:all:cn_ok">1235</span> von <span data-v="dev/eval.tsv:all:cn_n">1248</span> Genen. Von den verschiedenen 3-stelligen Allelen findet kir-wgs <span data-v="dev/eval.tsv:kir-wgs:distinct3_found">1203</span> von <span data-v="dev/eval.tsv:kir-wgs:distinct3_truth">1278</span> mit <span data-v="dev/eval.tsv:kir-wgs:distinct3_extra">82</span> falschen, T1K 1.0.10 <span data-v="dev/eval.tsv:T1K:distinct3_found">1179</span> mit <span data-v="dev/eval.tsv:T1K:distinct3_extra">128</span> falschen.</p>
 <div class="note">Alle Zahlen dieser Seite stammen aus <code>validation/results</code>, geschrieben von <code>kir-wgs-validate eval</code>; ein Test vergleicht sie.</div>
 </div>
 </body>

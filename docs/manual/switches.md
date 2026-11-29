@@ -13,7 +13,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_RECRUIT_MIN` | 20 | 31-mers a mate must share with a KIR allele for its pair to be kept; a single shared 31-mer would also keep reads of repeats (Alu, L1) from elsewhere in the genome |
 | `KIR_INTRON_W` | 0.03 | weight of an edit outside the exons (exon edits count 1); 0.125 before |
 | `KIR_INTRON_CHECK` | 0.125 | a second fit with this intron weight; a copy is certain only as far as both fits agree (`off`: no second fit) |
-| `KIR_FLOOR` | 6 | background of a pair in edits: a pair explained worse by every allele adds little |
+| `KIR_FLOOR` | 1 | background of a pair in edits: a pair explained worse by every allele adds little; 6 before |
 | `KIR_MARGIN` | 7 | log-likelihood margin; alleles within it are not ruled out and shorten the certain name |
 | `KIR_PAIR=0` | on | no joint search over two copies of a gene |
 | `KIR_LEN=0` | on | no division of the pair probability by the allele length |

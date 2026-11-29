@@ -182,7 +182,7 @@ pub const KNOBS: &[(&str, &str)] = &[
     ("KIR_RECRUIT_MIN", "20 (31-mers a mate must share with a KIR allele)"),
     ("KIR_INTRON_W", "0.03 (weight of edits outside the exons)"),
     ("KIR_INTRON_CHECK", "0.125 (second fit with this intron weight; certain only where both agree)"),
-    ("KIR_FLOOR", "6 (background of a pair, in edits)"),
+    ("KIR_FLOOR", "1 (background of a pair, in edits)"),
     ("KIR_MARGIN", "7 (log-likelihood margin for alleles not ruled out)"),
     ("KIR_PAIR", "on (joint search over two copies of a gene)"),
     ("KIR_LEN", "on (pair probability divided by the allele length)"),

@@ -20,7 +20,10 @@ pub struct Val {
     pub cert3: u64,
     pub cert3_wrong: u64,
 }
-pub const VALIDATION: [Val; 1] = [Val { id: "dev25", samples: 25, cn_ok: 400, cn_n: 400, known3: 454, ok3: 429, cert3: 442, cert3_wrong: 21 }];
+pub const VALIDATION: [Val; 2] = [
+    Val { id: "dev", samples: 78, cn_ok: 1235, cn_n: 1248, known3: 1409, ok3: 1351, cert3: 1138, cert3_wrong: 14 },
+    Val { id: "check", samples: 30, cn_ok: 475, cn_n: 480, known3: 558, ok3: 540, cert3: 449, cert3_wrong: 0 },
+];
 
 /// genes that only B haplotypes carry (the usual A/B definition: a genotype without any of them is A/A)
 pub const B_GENES: [&str; 7] = ["KIR2DL2", "KIR2DL5", "KIR2DS1", "KIR2DS2", "KIR2DS3", "KIR2DS5", "KIR3DS1"];
@@ -70,6 +73,7 @@ const MSG: &[(&str, &str, &str)] = &[
     ("method-text", "Die Kopienzahl jedes KIR-Gens folgt aus der Tiefe genspezifischer 31-mere im Verhältnis zu zwei Flanken der KIR-Region. Danach wählt das Programm für alle Genkopien gemeinsam die Allele der IPD-KIR-Datenbank, die die Reads am besten erklären, und gibt je Kopie nur die Stellen an, in denen alle nicht ausgeschlossenen Allele übereinstimmen.", "The copy number of every KIR gene follows from the depth of gene-specific 31-mers relative to two flanks of the KIR region. The program then chooses, for all gene copies together, the alleles of the IPD-KIR database that explain the reads best, and reports per copy only the digits in which all alleles not ruled out agree."),
     ("method-paper", "Forschungsbericht und Software: { $link }", "Research report and software: { $link }"),
     ("val-dev", "{ $samples } Genome mit assemblierten Haplotypen (HPRC, Entwicklung): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } genomes with assembled haplotypes (HPRC, development): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
+    ("val-check", "{ $samples } weitere Genome (HPRC, Prüfsatz): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } further genomes (HPRC, check set): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
     ("limit-phase", "Welche Allele auf demselben Chromosom liegen (Haplotyp), lässt sich mit kurzen Reads nicht sicher bestimmen; bei zwei Kopien eines Gens kann die Aufteilung der Stellen auf die Kopien offen sein.", "Which alleles lie on the same chromosome (haplotype) cannot be determined reliably with short reads; with two copies of a gene the split of the sites between the copies can stay open."),
     ("limit-new", "Allele, die nicht in IPD-KIR stehen, werden als das nächste bekannte Allel angegeben; die gesicherte Auflösung ist dann kürzer.", "Alleles that are not in IPD-KIR are given as the nearest known allele; the certain resolution is then shorter."),
     ("limit-2dl5", "KIR2DL5A und KIR2DL5B werden für die Kopienzahl zusammengezählt (KIR2DL5).", "KIR2DL5A and KIR2DL5B are counted together for the copy number (KIR2DL5)."),
@@ -205,7 +209,7 @@ pub fn build(prefix: &str) -> Result<Value, String> {
         json!({"id": "pairs_kept", "label": tx("qc-kept", json!({})), "value": rep["pairs_kept"], "ok": Value::Null, "requirement": tx("qc-info", json!({}))}),
     ];
     let all_ok = quality.iter().all(|q| q["ok"].as_bool() != Some(false));
-    let validation: Vec<Value> = VALIDATION.iter().map(|v| json!({"id": v.id, "text": tx("val-dev", json!({"samples": v.samples, "cn_ok": v.cn_ok, "cn_n": v.cn_n, "ok3": v.ok3, "known3": v.known3, "cert3": v.cert3, "cert3_wrong": v.cert3_wrong})), "source": format!("validation/results/{}", v.id)})).collect();
+    let validation: Vec<Value> = VALIDATION.iter().map(|v| json!({"id": v.id, "text": tx(&format!("val-{}", v.id), json!({"samples": v.samples, "cn_ok": v.cn_ok, "cn_n": v.cn_n, "ok3": v.ok3, "known3": v.known3, "cert3": v.cert3, "cert3_wrong": v.cert3_wrong})), "source": format!("validation/results/{}", v.id)})).collect();
     let mut limits: Vec<Value> = ["limit-phase", "limit-new", "limit-2dl5"].iter().map(|k| json!({"text": tx(k, json!({})), "sample": false})).collect();
     if !uncertain.is_empty() {
         limits.push(json!({"text": tx("limit-cn-uncertain", json!({"genes": uncertain.join(", ")})), "sample": true}));

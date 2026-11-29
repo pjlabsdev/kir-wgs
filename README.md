@@ -15,21 +15,31 @@ shipped). Research use only.
   and English, the report part `PREFIX.report.json` for Genome, and a run log with every decision
   and stable error codes.
 
-## Validation (development set)
+## Validation
 
 Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium; reads: 30x
 Illumina genomes of the same samples from the 1000 Genomes Project. Numbers from
-`kir-wgs-validate eval` ([validation](validation/README.md), `validation/results/dev25`).
+`kir-wgs-validate eval` ([validation](validation/README.md), `validation/results/dev` and
+`validation/results/check`). The development set set the parameters; the check set decided
+every change as well, so neither is unseen.
 
-| 25 development samples | kir-wgs | T1K 1.0.10 |
+| 78 development samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 400 / 400 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 429 / 454 | (not reported) |
-| distinct 3-digit alleles found | 375 / 398 | 372 / 398 |
-| distinct 3-digit alleles wrong (extra) | 29 | 32 |
+| copy number right | 1235 / 1248 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 1351 / 1409 | (not reported) |
+| certain at 3 digits but wrong | 14 / 1138 | (not reported) |
+| distinct 3-digit alleles found | 1203 / 1278 | 1179 / 1278 |
+| distinct 3-digit alleles wrong (extra) | 82 | 128 |
 
-The check set (30 samples) and the unseen set (115 samples, measured once with the frozen
-version) follow before the first release.
+| 30 check samples | kir-wgs | T1K 1.0.10 |
+|---|---|---|
+| copy number right | 475 / 480 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 540 / 558 | (not reported) |
+| certain at 3 digits but wrong | 0 / 449 | (not reported) |
+| distinct 3-digit alleles found | 455 / 475 | 454 / 475 |
+| distinct 3-digit alleles wrong (extra) | 25 | 25 |
+
+The unseen set (115 samples) is measured once with the frozen version before the first release.
 
 ## Start
 

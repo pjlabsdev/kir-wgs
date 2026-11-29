@@ -39,4 +39,5 @@ comparison counts distinct 3-digit alleles found and extra.
 
 | Folder | Content |
 |---|---|
-| `results/dev25` | first 25 development samples, `eval.tsv` from `kir-wgs-validate eval` |
+| `results/dev` | 78 development samples, `eval.tsv` from `kir-wgs-validate eval truth OUT validation/samples/dev.txt T1KDIR` |
+| `results/check` | 30 check samples, the same with `check.txt` |
