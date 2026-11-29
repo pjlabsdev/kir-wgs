@@ -31,4 +31,5 @@ First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
 - Final state on development and check: 78 development samples certain but wrong 13 of 1091, 145 check samples 11 of 2150.
 - Unseen set, measured once with the frozen version (57 HGSVC3 samples, `validation/results/unseen`): copy number right 901/912 genes; alleles right at 3 digits 983/1035; certain at 3 digits but wrong 11/771; distinct 3-digit alleles found 893/954 with 67 extra (T1K 1.0.10: 880, 96 extra).
 - Run time on the reads of the KIR region (5 samples, 4 threads): kir-wgs 15.4 s wall, 465 MB; T1K 19.4 s, 755 MB.
+- Result page and report part, wording checked against code and nomenclature: a copy whose whole name is certain reads "the whole name" (names have 3, 5 or 7 digits); the run quality asks for a flank depth of at least 8, the lowest depth with known truth in validation/results/depth (2 before); the method text names the rule for new coding sites; loci with two forms are marked in the gene map; the page prints readably when the system uses a dark scheme.
 - Software report as PDF and HTML (`docs/paper`, `kir-wgs-validate paper --html`).

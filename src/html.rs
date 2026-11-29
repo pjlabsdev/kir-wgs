@@ -134,7 +134,7 @@ svg .rb.r-gene{fill:var(--soft-fg)}svg .rb.r-3{fill:var(--f1)}svg .rb.r-5{fill:v
 footer{margin-top:48px;border-top:1px solid var(--line);padding-top:18px;color:var(--soft-fg);font-size:12px}
 footer p{margin:6px 0}
 @page{size:A4;margin:16mm 14mm 18mm;@bottom-right{content:counter(page) ' / ' counter(pages);font:400 9px 'IBM Plex Mono',monospace;color:#6E6C63}@bottom-left{content:'kir-wgs · RUO';font:400 9px 'IBM Plex Mono',monospace;color:#6E6C63}}
-@media print{.bar,nav.tabs{display:none}summary:after{display:none}#tt{display:none}.tip{text-decoration:none}:root{--bg:#fff;--surface:#fff;--shadow:none}main{padding:0;max-width:none}a{color:inherit}tr,summary,.kv,svg{break-inside:avoid}h2,h4{break-after:avoid}body{font-size:11px}.card,.panel,details,.legend{box-shadow:none}.head{grid-template-columns:repeat(4,1fr)}}
+@media print{.bar,nav.tabs{display:none}summary:after{display:none}#tt{display:none}.tip{text-decoration:none}:root{--bg:#fff;--surface:#fff;--fg:#141413;--mut:#3F3E38;--soft-fg:#6E6C63;--line:#D8D5C7;--hair:rgba(216,213,199,.78);--acc-t:#B34D30;--ok:#248A3D;--okdot:#34C759;--warn:#B34D30;--soft:#F2F0E8;--f1:#C2410C;--f2:#9A7400;--f3:#4D7C0F;--f4:#0E7490;--shadow:none}main{padding:0;max-width:none}a{color:inherit}tr,summary,.kv,svg{break-inside:avoid}h2,h4{break-after:avoid}body{font-size:11px}.card,.panel,details,.legend{box-shadow:none}.head{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:720px){.cards{grid-template-columns:repeat(2,1fr)}h1{font-size:24px}.panel,details{padding-left:14px;padding-right:14px}#tt{max-width:calc(100vw - 16px)}.head{grid-template-columns:repeat(2,1fr)}.head div:nth-child(4n){border-right:1px solid var(--hair)}.head div:nth-child(2n){border-right:0}.head div:nth-last-child(-n+4){border-bottom:1px solid var(--hair)}.head div:nth-last-child(-n+2){border-bottom:0}}
 "#;
 
@@ -507,7 +507,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     o.push_str(&format!("<h2>{}</h2>\n<div class=\"panel fig\">{}", t("Gen-Karte", "Gene map"), gene_map(rep, de)));
     o.push_str(&format!(
         "<div class=\"keys\"><span><i class=\"a\"></i>{}</span><span><i class=\"b\"></i>{}</span><span><i class=\"no\"></i>{}</span><span><i class=\"fw\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
-        t("Gen der A-Haplotypen", "gene of A haplotypes"),
+        t("auch auf A-Haplotypen", "also on A haplotypes"),
         t("nur auf B-Haplotypen", "only on B haplotypes"),
         t("nicht vorhanden", "absent"),
         t("Rahmengen", "framework gene"),
@@ -618,7 +618,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     o.push_str(&format!("</ul></div>\n<h2>{}</h2>\n<div class=\"panel prose\"><ul>", k("sec-references")));
     for x in list(&part["references"]) {
         let link = x["doi"].as_str().map(|d| format!("https://doi.org/{d}")).unwrap_or_else(|| x["url"].as_str().unwrap_or("").to_string());
-        o.push_str(&format!("<li>{} <a href=\"{}\">{}</a></li>", esc(x["apa"].as_str().unwrap_or("")), esc(&link), esc(&link)));
+        o.push_str(&format!("<li>{}{}</li>", esc(x["apa"].as_str().unwrap_or("")), if link.is_empty() { String::new() } else { format!(" <a href=\"{}\">{}</a>", esc(&link), esc(&link)) }));
     }
     o.push_str("</ul></div>\n</section>\n");
 
