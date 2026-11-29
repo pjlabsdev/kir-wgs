@@ -13,11 +13,17 @@ pub const REPO: &str = "https://github.com/pjlabsdev/kir-wgs";
 const FONT400: &[u8] = include_bytes!("fonts/plex-mono-400.woff2");
 const FONT500: &[u8] = include_bytes!("fonts/plex-mono-500.woff2");
 
-/// the genes in their usual order in the KIR cluster on 19q13.4, centromeric to telomeric; the
-/// first seven form the centromeric half, the rest the telomeric half (from KIR2DL4 on)
-const ORDER: [&str; 16] = [
-    "KIR3DL3", "KIR2DS2", "KIR2DL2", "KIR2DL3", "KIR2DL5", "KIR2DP1", "KIR2DL1", "KIR3DP1", "KIR2DL4", "KIR3DL1", "KIR3DS1", "KIR2DS3", "KIR2DS5", "KIR2DS1", "KIR2DS4", "KIR3DL2",
+/// the gene loci in their usual order in the KIR cluster on 19q13.4, centromeric to telomeric; the
+/// first six form the centromeric half, the rest the telomeric half (from KIR2DL4 on). Genes in one
+/// entry are variants at the same place: KIR2DL2/KIR2DL3 and KIR3DL1/KIR3DS1 are alleles of one
+/// locus (IPD-KIR; Gourraud et al. 2010). KIR2DS1 and KIR2DS4 are separate loci.
+const LOCI: [&[&str]; 11] = [
+    &["KIR3DL3"], &["KIR2DS2"], &["KIR2DL3", "KIR2DL2"], &["KIR2DP1"], &["KIR2DL1"], &["KIR3DP1"],
+    &["KIR2DL4"], &["KIR3DL1", "KIR3DS1"], &["KIR2DS1"], &["KIR2DS4"], &["KIR3DL2"],
 ];
+/// genes of B haplotypes that lie in the centromeric half (between KIR2DL2 and KIR2DP1) or in the
+/// telomeric half (between KIR3DS1 and KIR2DS1), depending on the haplotype
+const MOVING: [&str; 3] = ["KIR2DL5", "KIR2DS3", "KIR2DS5"];
 /// framework genes: present on (nearly) every haplotype
 const FRAME: [&str; 4] = ["KIR3DL3", "KIR3DP1", "KIR2DL4", "KIR3DL2"];
 
@@ -128,7 +134,7 @@ svg .rb.r-gene{fill:var(--soft-fg)}svg .rb.r-3{fill:var(--f1)}svg .rb.r-5{fill:v
 footer{margin-top:48px;border-top:1px solid var(--line);padding-top:18px;color:var(--soft-fg);font-size:12px}
 footer p{margin:6px 0}
 @page{size:A4;margin:16mm 14mm 18mm;@bottom-right{content:counter(page) ' / ' counter(pages);font:400 9px 'IBM Plex Mono',monospace;color:#6E6C63}@bottom-left{content:'kir-wgs · RUO';font:400 9px 'IBM Plex Mono',monospace;color:#6E6C63}}
-@media print{.bar,nav.tabs{display:none}summary:after{display:none}#tt{display:none}.tip{text-decoration:none}:root{--bg:#fff;--surface:#fff;--shadow:none}main{padding:0;max-width:none}a{color:inherit}tr,summary,.kv,svg{break-inside:avoid}h2,h4{break-after:avoid}body{font-size:11px}.card,.panel,details,.legend{box-shadow:none}.head{grid-template-columns:repeat(4,1fr)}}
+@media print{.bar,nav.tabs{display:none}summary:after{display:none}#tt{display:none}.tip{text-decoration:none}:root{--bg:#fff;--surface:#fff;--fg:#141413;--mut:#3F3E38;--soft-fg:#6E6C63;--line:#D8D5C7;--hair:rgba(216,213,199,.78);--acc-t:#B34D30;--ok:#248A3D;--okdot:#34C759;--warn:#B34D30;--soft:#F2F0E8;--f1:#C2410C;--f2:#9A7400;--f3:#4D7C0F;--f4:#0E7490;--shadow:none}main{padding:0;max-width:none}a{color:inherit}tr,summary,.kv,svg{break-inside:avoid}h2,h4{break-after:avoid}body{font-size:11px}.card,.panel,details,.legend{box-shadow:none}.head{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:720px){.cards{grid-template-columns:repeat(2,1fr)}h1{font-size:24px}.panel,details{padding-left:14px;padding-right:14px}#tt{max-width:calc(100vw - 16px)}.head{grid-template-columns:repeat(2,1fr)}.head div:nth-child(4n){border-right:1px solid var(--hair)}.head div:nth-child(2n){border-right:0}.head div:nth-last-child(-n+4){border-bottom:1px solid var(--hair)}.head div:nth-last-child(-n+2){border-bottom:0}}
 "#;
 
@@ -253,58 +259,77 @@ fn fdia(allele: &str, res: &str, de: bool) -> String {
     s
 }
 
-/// the 16 genes in their order on the chromosome, as boxes: framework genes, genes of A
-/// haplotypes, genes only B haplotypes carry, and absent genes dashed; below each its copies
+/// the gene loci in their order on the chromosome, as boxes: variants of one place stacked,
+/// framework genes marked, genes of A haplotypes, genes only B haplotypes carry and absent genes
+/// dashed; the three B genes whose place changes between haplotypes apart; in each box the copies
 fn gene_map(rep: &Value, de: bool) -> String {
     let cn = rep["copy_number"].as_array().cloned().unwrap_or_default();
-    let step = 59.0;
-    let (w, bw, bh) = (960.0, 53.0, 34.0);
-    let mut s = format!("<svg viewBox=\"0 0 {w} 122\" width=\"{w}\" role=\"img\" aria-label=\"{}\">", if de { "Gen-Karte der KIR-Region" } else { "Gene map of the KIR region" });
+    let (w, step, bw, y0, bh) = (960.0, 66.0, 60.0, 30.0, 60.0);
+    let gap = 28.0;
+    let nl = LOCI.len() as f64;
+    let mx = 2.0 + nl * step + gap;
+    let mut s = format!("<svg viewBox=\"0 0 {w} 136\" width=\"{w}\" role=\"img\" aria-label=\"{}\">", if de { "Gen-Karte der KIR-Region" } else { "Gene map of the KIR region" });
     s.push_str(&format!(
-        "<text class=\"axt\" x=\"2\" y=\"12\">{}</text><text class=\"axt\" x=\"{}\" y=\"12\" text-anchor=\"end\">{}</text>",
+        "<text class=\"axt\" x=\"2\" y=\"12\">{}</text><text class=\"axt\" x=\"{:.1}\" y=\"12\" text-anchor=\"end\">{}</text><text class=\"axt\" x=\"{mx:.1}\" y=\"12\">{}</text>",
         if de { "◂ ZENTROMERISCH" } else { "◂ CENTROMERIC" },
-        w - 2.0,
-        if de { "TELOMERISCH ▸" } else { "TELOMERIC ▸" }
+        2.0 + nl * step - 6.0,
+        if de { "TELOMERISCH ▸" } else { "TELOMERIC ▸" },
+        if de { "LAGE WECHSELND" } else { "PLACE VARIES" }
     ));
-    let y0 = 30.0;
-    for (i, g) in ORDER.iter().enumerate() {
-        let x = 2.0 + i as f64 * step;
-        let c = cn.iter().find(|c| c["gene"] == *g);
+    let gene_box = |s: &mut String, g: &str, x: f64, y: f64, h: f64, mv: bool| {
+        let c = cn.iter().find(|c| c["gene"] == g);
         let n = c.and_then(|c| c["copies"].as_u64()).unwrap_or(0);
         let sure = c.and_then(|c| c["certain"].as_bool()).unwrap_or(true);
-        let b = crate::report::B_GENES.contains(g);
-        let cls = if n == 0 { "no" } else if b { "b" } else { "a" };
-        if i == 8 {
-            s.push_str(&format!("<line class=\"sep\" x1=\"{:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", x - 3.0, y0 - 10.0, x - 3.0, y0 + bh + 34.0));
-        }
-        if FRAME.contains(g) {
-            s.push_str(&format!("<line class=\"fw\" x1=\"{x:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", y0 - 6.0, x + bw, y0 - 6.0));
-        }
         let ratio = c.and_then(|c| c["ratio"].as_f64()).unwrap_or(0.0);
-        let title = if de {
+        let b = crate::report::B_GENES.contains(&g);
+        let cls = if n == 0 { "no" } else if b { "b" } else { "a" };
+        let mut title = if de {
             format!("{g} · Kopien {n} · Verhältnis {ratio:.2}{}{}", if sure { "" } else { " · Kopienzahl unsicher" }, if b { " · nur auf B-Haplotypen" } else { "" })
         } else {
             format!("{g} · copies {n} · ratio {ratio:.2}{}{}", if sure { "" } else { " · copy number uncertain" }, if b { " · only on B haplotypes" } else { "" })
         };
+        if mv {
+            title.push_str(if de { " · zentromerisch oder telomerisch, je nach Haplotyp" } else { " · centromeric or telomeric, depending on the haplotype" });
+        }
+        let cnt = format!("{}{}", if n == 0 { "–".to_string() } else { format!("×{n}") }, if sure { "" } else { "?" });
+        let (ty, cy) = if h > 40.0 { (y + 25.0, y + 44.0) } else { (y + 18.0, y + 18.0) };
+        let (tx, cx, anchor) = if h > 40.0 { (x + bw / 2.0, x + bw / 2.0, "middle") } else { (x + 6.0, x + bw - 5.0, "start") };
         s.push_str(&format!(
-            "<g><title>{}</title><rect class=\"gb {cls}\" x=\"{x:.1}\" y=\"{y0}\" width=\"{bw}\" height=\"{bh}\" rx=\"7\"/><text class=\"gt{}\" x=\"{:.1}\" y=\"{}\" text-anchor=\"middle\">{}</text><text class=\"gc{}\" x=\"{:.1}\" y=\"{}\" text-anchor=\"middle\">{}{}</text></g>",
+            "<g><title>{}</title><rect class=\"gb {cls}\" x=\"{x:.1}\" y=\"{y:.1}\" width=\"{bw}\" height=\"{h}\" rx=\"7\"/><text class=\"gt{}\" x=\"{tx:.1}\" y=\"{ty:.1}\" text-anchor=\"{anchor}\">{}</text><text class=\"gc{}\" x=\"{cx:.1}\" y=\"{cy:.1}\" text-anchor=\"{}\">{}</text></g>",
             esc(&title),
             if n == 0 { " no" } else { "" },
-            x + bw / 2.0,
-            y0 + 21.0,
             esc(short(g)),
             if sure { "" } else { " bad" },
-            x + bw / 2.0,
-            y0 + bh + 18.0,
-            if n == 0 { "–".to_string() } else { format!("×{n}") },
-            if sure { "" } else { "?" }
+            if h > 40.0 { "middle" } else { "end" },
+            cnt
         ));
+    };
+    for (i, locus) in LOCI.iter().enumerate() {
+        let x = 2.0 + i as f64 * step;
+        if i == 6 {
+            s.push_str(&format!("<line class=\"sep\" x1=\"{:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", x - 3.0, y0 - 10.0, x - 3.0, y0 + bh + 26.0));
+        }
+        if locus.iter().any(|g| FRAME.contains(g)) {
+            s.push_str(&format!("<line class=\"fw\" x1=\"{x:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", y0 - 6.0, x + bw, y0 - 6.0));
+        }
+        if locus.len() == 1 {
+            gene_box(&mut s, locus[0], x, y0, bh, false);
+        } else {
+            let hh = (bh - 4.0) / 2.0;
+            gene_box(&mut s, locus[0], x, y0, hh, false);
+            gene_box(&mut s, locus[1], x, y0 + hh + 4.0, hh, false);
+        }
+    }
+    for (i, g) in MOVING.iter().enumerate() {
+        gene_box(&mut s, g, mx + i as f64 * step, y0, bh, true);
     }
     s.push_str(&format!(
-        "<text class=\"ax\" x=\"{:.1}\" y=\"116\" text-anchor=\"middle\">{}</text><text class=\"ax\" x=\"{:.1}\" y=\"116\" text-anchor=\"middle\">{}</text></svg>",
-        2.0 + 4.0 * step - 3.0,
+        "<text class=\"ax\" x=\"{:.1}\" y=\"{}\" text-anchor=\"middle\">{}</text><text class=\"ax\" x=\"{:.1}\" y=\"{}\" text-anchor=\"middle\">{}</text></svg>",
+        2.0 + 3.0 * step - 3.0,
+        y0 + bh + 22.0,
         if de { "zentromerische Hälfte" } else { "centromeric half" },
-        2.0 + 12.0 * step - 3.0,
+        2.0 + (6.0 + nl) / 2.0 * step - 3.0,
+        y0 + bh + 22.0,
         if de { "telomerische Hälfte" } else { "telomeric half" }
     ));
     s
@@ -344,9 +369,9 @@ fn cn_plot(rep: &Value, de: bool) -> String {
         let cx = l + (i as f64 + 0.5) * step;
         let cls = if !sure { "bad" } else if n == 0 { "zero" } else { "ok" };
         let title = if de {
-            format!("{g} · Verhältnis {ratio:.2} · Kopien {n} · {}", if sure { "sicher" } else { "unsicher: mehr als 0,3 von einer ganzen Zahl" })
+            format!("{g} · Verhältnis {ratio:.2} · Kopien {n} · {}", if sure { "sicher" } else { "unsicher: 0,3 oder mehr von einer ganzen Zahl" })
         } else {
-            format!("{g} · ratio {ratio:.2} · copies {n} · {}", if sure { "certain" } else { "uncertain: more than 0.3 from a whole number" })
+            format!("{g} · ratio {ratio:.2} · copies {n} · {}", if sure { "certain" } else { "uncertain: 0.3 or more from a whole number" })
         };
         s.push_str(&format!(
             "<g><title>{}</title><line class=\"grid\" x1=\"{cx:.1}\" y1=\"{:.1}\" x2=\"{cx:.1}\" y2=\"{:.1}\" stroke-dasharray=\"2 3\"/><circle class=\"dot {cls}\" cx=\"{cx:.1}\" cy=\"{:.1}\" r=\"5.5\"/><text class=\"vl{}\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{ratio:.2}</text><text class=\"ax\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text></g>",
@@ -423,7 +448,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         (tip(t("Software", "Software"), &format!("kir-wgs {} · commit {}", val(&rep["version"]), val(&h["commit"]))), format!("kir-wgs {}", esc(&val(&rep["version"])))),
         (tip(t("Datenbank", "Database"), t("IPD-KIR: die Referenz aller benannten KIR-Allele.", "IPD-KIR: the reference of all named KIR alleles.")), format!("IPD-KIR {}", esc(&val(&rep["ipd_kir"])))),
         (
-            tip(t("Tiefe der Flanken", "Flank depth"), t("Median der Tiefe genspezifischer 31-mere in den zwei Flanken der KIR-Region; sie gilt als zwei Kopien.", "Median depth of gene-specific 31-mers in the two flanks of the KIR region; it counts as two copies.")),
+            tip(t("Tiefe der Flanken", "Flank depth"), t("Median der Zählungen (k-mer-Tiefe) der eindeutigen 31-mere aus den zwei Flanken der KIR-Region; diese Tiefe gilt als zwei Kopien. Eine k-mer-Tiefe ist kleiner als die Basentiefe.", "Median of the counts (k-mer depth) of the unique 31-mers from the two flanks of the KIR region; this depth counts as two copies. A k-mer depth is lower than the base depth.")),
             format!("{}", esc(&val(&rep["flank_depth"]))),
         ),
         (
@@ -464,7 +489,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         ),
     ));
     o.push_str(&card(false, format!("{protein} / {}", copies.len()), tip(t("Genkopien bis zum Protein gesichert", "gene copies certain to the protein"), t("Genkopien, deren erste drei Stellen (das Protein) die Reads sicher stützen, von allen Genkopien.", "Gene copies whose first three digits (the protein) the reads support for certain, of all gene copies."))));
-    o.push_str(&card(!unsure.is_empty(), unsure.len().to_string(), tip(t("Gene mit unsicherer Kopienzahl", "genes with uncertain copy number"), t("Kopienverhältnis mehr als 0,3 von einer ganzen Zahl entfernt.", "Copy ratio more than 0.3 away from a whole number."))));
+    o.push_str(&card(!unsure.is_empty(), unsure.len().to_string(), tip(t("Gene mit unsicherer Kopienzahl", "genes with uncertain copy number"), t("Kopienverhältnis 0,3 oder mehr von einer ganzen Zahl entfernt.", "Copy ratio 0.3 or more away from a whole number."))));
     o.push_str("</div>\n");
     o.push_str(&format!(
         "<div class=\"kv\">{}: <b>{}</b> · {}: <b>{}</b> · {}: <b>{}</b></div>\n",
@@ -483,13 +508,13 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     o.push_str(&format!("<h2>{}</h2>\n<div class=\"panel fig\">{}", t("Gen-Karte", "Gene map"), gene_map(rep, de)));
     o.push_str(&format!(
         "<div class=\"keys\"><span><i class=\"a\"></i>{}</span><span><i class=\"b\"></i>{}</span><span><i class=\"no\"></i>{}</span><span><i class=\"fw\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
-        t("Gen der A-Haplotypen", "gene of A haplotypes"),
+        t("auch auf A-Haplotypen", "also on A haplotypes"),
         t("nur auf B-Haplotypen", "only on B haplotypes"),
         t("nicht vorhanden", "absent"),
         t("Rahmengen", "framework gene"),
         t(
-            "Übliche Reihenfolge der Gene auf Chromosom 19q13.4; unter jedem Gen die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. Die Lage einzelner Gene (z. B. KIR2DL5, KIR2DS3/5) kann je Haplotyp wechseln; die Reihenfolge wird aus kurzen Reads nicht bestimmt.",
-            "Usual order of the genes on chromosome 19q13.4; below each gene the copy number of this sample, “?” when the copy number is uncertain. Some genes (e.g. KIR2DL5, KIR2DS3/5) can lie elsewhere on some haplotypes; short reads do not determine the order."
+            "Übliche Lage der Gene auf Chromosom 19q13.4, je Kasten die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. Übereinander stehen Varianten derselben Stelle: KIR2DL2 und KIR2DL3 sowie KIR3DL1 und KIR3DS1 gelten als Allele je eines Genorts. KIR2DL5, KIR2DS3 und KIR2DS5 können je nach Haplotyp in der zentromerischen oder in der telomerischen Hälfte liegen (KIR2DL5B zentromerisch, KIR2DL5A telomerisch). Die Karte zeigt die übliche Ordnung, nicht die gemessene: Welche Gene auf demselben Chromosom liegen, bestimmen kurze Reads nicht.",
+            "Usual place of the genes on chromosome 19q13.4, in each box the copy number of this sample, “?” when the copy number is uncertain. Stacked boxes are variants of the same place: KIR2DL2 and KIR2DL3 as well as KIR3DL1 and KIR3DS1 are regarded as alleles of one locus each. KIR2DL5, KIR2DS3 and KIR2DS5 can lie in the centromeric or in the telomeric half, depending on the haplotype (KIR2DL5B centromeric, KIR2DL5A telomeric). The map shows the usual order, not a measured one: short reads do not determine which genes lie on the same chromosome."
         )
     ));
 
@@ -557,7 +582,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         "<div class=\"keys\"><span><i class=\"ok\"></i>{}</span><span><i class=\"bad\"></i>{}</span><span><i class=\"band\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
         t("Kopienzahl sicher", "copy number certain"),
         t("Kopienzahl unsicher", "copy number uncertain"),
-        t("±0,3 um eine ganze Zahl", "±0.3 around a whole number"),
+        t("weniger als 0,3 von einer ganzen Zahl", "less than 0.3 from a whole number"),
         t(
             "Kopienverhältnis: Median-Tiefe der genspezifischen 31-mere geteilt durch die Tiefe der Flanken, mal zwei. Die Kopienzahl ist die nächste ganze Zahl; sie gilt als sicher, wenn das Verhältnis im grauen Band liegt.",
             "Copy ratio: median depth of the gene-specific 31-mers divided by the flank depth, times two. The copy number is the nearest whole number; it counts as certain when the ratio lies in the grey band."
@@ -594,7 +619,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     o.push_str(&format!("</ul></div>\n<h2>{}</h2>\n<div class=\"panel prose\"><ul>", k("sec-references")));
     for x in list(&part["references"]) {
         let link = x["doi"].as_str().map(|d| format!("https://doi.org/{d}")).unwrap_or_else(|| x["url"].as_str().unwrap_or("").to_string());
-        o.push_str(&format!("<li>{} <a href=\"{}\">{}</a></li>", esc(x["apa"].as_str().unwrap_or("")), esc(&link), esc(&link)));
+        o.push_str(&format!("<li>{}{}</li>", esc(x["apa"].as_str().unwrap_or("")), if link.is_empty() { String::new() } else { format!(" <a href=\"{}\">{}</a>", esc(&link), esc(&link)) }));
     }
     o.push_str("</ul></div>\n</section>\n");
 
@@ -754,6 +779,20 @@ mod tests {
         }
         assert!(!h.contains("[kir") && !h.contains("[res") && !h.contains("{ $"), "unresolved message");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// the gene map has every gene of the copy-number table once, variants of one place stacked
+    #[test]
+    fn gene_map_has_every_gene_once() {
+        let genes = ["KIR2DL1", "KIR2DL2", "KIR2DL3", "KIR2DL4", "KIR2DL5", "KIR2DP1", "KIR2DS1", "KIR2DS2", "KIR2DS3", "KIR2DS4", "KIR2DS5", "KIR3DL1", "KIR3DL2", "KIR3DL3", "KIR3DP1", "KIR3DS1"];
+        let mut all: Vec<&str> = super::LOCI.iter().flat_map(|l| l.iter().copied()).chain(super::MOVING.iter().copied()).collect();
+        all.sort();
+        assert_eq!(all, genes);
+        let rep = serde_json::json!({"copy_number": genes.iter().map(|g| serde_json::json!({"gene": g, "ratio": 2.0, "copies": 2, "certain": true})).collect::<Vec<_>>()});
+        let svg = super::gene_map(&rep, true);
+        for g in genes {
+            assert_eq!(svg.matches(&format!("<title>{g} ")).count(), 1, "{g}");
+        }
     }
 
     /// the fields of a KIR allele name: three digits protein, two coding, the rest outside

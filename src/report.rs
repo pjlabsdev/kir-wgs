@@ -27,6 +27,8 @@ pub const VALIDATION: [Val; 3] = [
 ];
 
 /// genes that only B haplotypes carry (the usual A/B definition: a genotype without any of them is A/A)
+/// lowest flank depth (31-mers) of a sample with known truth in validation/results/depth
+pub const MIN_DEPTH: f64 = 8.0;
 pub const B_GENES: [&str; 7] = ["KIR2DL2", "KIR2DL5", "KIR2DS1", "KIR2DS2", "KIR2DS3", "KIR2DS5", "KIR3DS1"];
 
 /// (key, German, English); `{ $name }` is an argument
@@ -45,8 +47,8 @@ const MSG: &[(&str, &str, &str)] = &[
     ("kir-gene", "{ $gene }, Kopienzahl { $copies }: { $alleles }", "{ $gene }, copy number { $copies }: { $alleles }"),
     ("kir-gene-absent", "{ $gene }: nicht vorhanden", "{ $gene }: absent"),
     ("kir-cn-uncertain", "{ $gene }: Kopienzahl unsicher (Verhältnis { $ratio })", "{ $gene }: copy number uncertain (ratio { $ratio })"),
-    ("certainty-res", "gesichert bis { $res }", "certain up to { $res }"),
-    ("res-7", "7 Stellen", "7 digits"),
+    ("certainty-res", "gesichert: { $res }", "certain: { $res }"),
+    ("res-7", "ganzer Name", "the whole name"),
     ("res-5", "5 Stellen (kodierende Sequenz)", "5 digits (coding sequence)"),
     ("res-3", "3 Stellen (Protein)", "3 digits (protein)"),
     ("res-gene", "nur das Gen", "the gene only"),
@@ -63,15 +65,15 @@ const MSG: &[(&str, &str, &str)] = &[
     ("chart-resolution", "Genkopien nach gesicherter Auflösung", "Gene copies by certain resolution"),
     ("chart-copies", "Genkopien", "Gene copies"),
     ("qc-depth", "Tiefe der Flanken (31-mere)", "Depth of the flanks (31-mers)"),
-    ("qc-depth-req", "Bezug für zwei Kopien", "reference for two copies"),
+    ("qc-depth-req", "Bezug für zwei Kopien; mindestens 8, darunter ist das Verfahren nicht geprüft", "reference for two copies; at least 8, the method is not validated below"),
     ("qc-cn", "Kopienzahl aller Gene sicher", "Copy number of every gene certain"),
-    ("qc-cn-req", "Verhältnis höchstens 0,3 von einer ganzen Zahl", "ratio within 0.3 of a whole number"),
+    ("qc-cn-req", "Verhältnis weniger als 0,3 von einer ganzen Zahl entfernt", "ratio less than 0.3 from a whole number"),
     ("qc-release", "IPD-KIR-Version", "IPD-KIR release"),
     ("qc-release-req", "Version der Datenbank bekannt", "release of the database known"),
     ("qc-pairs", "Read-Paare gelesen", "Read pairs read"),
     ("qc-kept", "Read-Paare mit KIR-Sequenz", "Read pairs with KIR sequence"),
     ("qc-info", "zur Information", "for information"),
-    ("method-text", "Die Kopienzahl jedes KIR-Gens folgt aus der Tiefe genspezifischer 31-mere im Verhältnis zu zwei Flanken der KIR-Region. Danach wählt das Programm für alle Genkopien gemeinsam die Allele der IPD-KIR-Datenbank, die die Reads am besten erklären, und gibt je Kopie nur die Stellen an, in denen alle nicht ausgeschlossenen Allele übereinstimmen.", "The copy number of every KIR gene follows from the depth of gene-specific 31-mers relative to two flanks of the KIR region. The program then chooses, for all gene copies together, the alleles of the IPD-KIR database that explain the reads best, and reports per copy only the digits in which all alleles not ruled out agree."),
+    ("method-text", "Die Kopienzahl jedes KIR-Gens folgt aus der Tiefe genspezifischer 31-mere im Verhältnis zu zwei Flanken der KIR-Region. Danach wählt das Programm für alle Genkopien gemeinsam die Allele der IPD-KIR-Datenbank, die die Reads am besten erklären, und gibt je Kopie nur die Stellen als gesichert an, in denen alle nicht ausgeschlossenen Allele übereinstimmen. Zeigen die Reads einer Kopie eine Stelle in der kodierenden Sequenz, die das genannte Allel nicht hat, gilt höchstens das Protein (3 Stellen) als gesichert, bei geänderter Aminosäure nur das Gen.", "The copy number of every KIR gene follows from the depth of gene-specific 31-mers relative to two flanks of the KIR region. The program then chooses, for all gene copies together, the alleles of the IPD-KIR database that explain the reads best, and reports per copy as certain only the digits in which all alleles not ruled out agree. When the reads of a copy show a site in the coding sequence that the named allele does not have, at most the protein (3 digits) counts as certain, and only the gene when the amino acid changes."),
     ("method-paper", "Forschungsbericht und Software: { $link }", "Research report and software: { $link }"),
     ("val-dev", "{ $samples } Genome mit assemblierten Haplotypen (HPRC, Entwicklung): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } genomes with assembled haplotypes (HPRC, development): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
     ("val-check", "{ $samples } weitere Genome (HPRC, Prüfsatz): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } further genomes (HPRC, check set): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
@@ -204,7 +206,7 @@ pub fn build(prefix: &str) -> Result<Value, String> {
     ]);
 
     let quality = vec![
-        json!({"id": "flank_depth", "label": tx("qc-depth", json!({})), "value": rep["flank_depth"], "ok": rep["flank_depth"].as_f64().map(|d| d >= 2.0), "requirement": tx("qc-depth-req", json!({}))}),
+        json!({"id": "flank_depth", "label": tx("qc-depth", json!({})), "value": rep["flank_depth"], "ok": rep["flank_depth"].as_f64().map(|d| d >= MIN_DEPTH), "requirement": tx("qc-depth-req", json!({}))}),
         json!({"id": "copy_number_certain", "label": tx("qc-cn", json!({})), "value": all_certain, "ok": all_certain, "requirement": tx("qc-cn-req", json!({}))}),
         json!({"id": "ipd_kir", "label": tx("qc-release", json!({})), "value": rep["ipd_kir"], "ok": rep["ipd_kir"].as_str().map_or(false, |r| !r.is_empty()), "requirement": tx("qc-release-req", json!({}))}),
         json!({"id": "pairs", "label": tx("qc-pairs", json!({})), "value": rep["pairs"], "ok": Value::Null, "requirement": tx("qc-info", json!({}))}),
@@ -226,6 +228,8 @@ pub fn build(prefix: &str) -> Result<Value, String> {
         json!({"id": "ipd", "apa": "Robinson, J., Waller, M. J., Stoehr, P., & Marsh, S. G. E. (2005). IPD—the Immuno Polymorphism Database. Nucleic Acids Research, 33(suppl_1), D523–D526.", "doi": "10.1093/nar/gki032"}),
         json!({"id": "kir-nomenclature", "apa": "Marsh, S. G. E., Parham, P., Dupont, B., et al. (2003). Killer-cell immunoglobulin-like receptor (KIR) nomenclature report, 2002. Tissue Antigens, 62(1), 79–86.", "doi": "10.1034/j.1399-0039.2003.00072.x"}),
         json!({"id": "hprc", "apa": "Liao, W.-W., Asri, M., Ebler, J., et al. (2023). A draft human pangenome reference. Nature, 617, 312–324.", "doi": "10.1038/s41586-023-05896-x"}),
+        json!({"id": "kir-ld", "apa": "Gourraud, P.-A., Meenagh, A., Cambon-Thomsen, A., & Middleton, D. (2010). Linkage disequilibrium organization of the human KIR superlocus: implications for KIR data analyses. Immunogenetics, 62(11), 729–740.", "doi": "10.1007/s00251-010-0478-4"}),
+        json!({"id": "hgsvc", "apa": "Logsdon, G. A., Ebert, P., Audano, P. A., et al. (2025). Complex genetic variation in nearly complete human genomes. Nature, 644, 430–441."}),
     ];
     let link = if crate::html::DOI.is_empty() { crate::html::REPO.to_string() } else { format!("https://doi.org/{}", crate::html::DOI) };
     let mut part = Map::new();
@@ -386,7 +390,7 @@ mod tests {
         }
         let en = text(&part, false);
         assert!(en.contains("KIR genotype B/x: present are KIR2DS2"), "{en}");
-        assert!(en.contains("KIR2DL1, copy number 2: KIR2DL1*00302, KIR2DL1*002 [certain up to 5 digits (coding sequence); certain up to 3 digits (protein)]"), "{en}");
+        assert!(en.contains("KIR2DL1, copy number 2: KIR2DL1*00302, KIR2DL1*002 [certain: 5 digits (coding sequence); certain: 3 digits (protein)]"), "{en}");
         assert!(en.contains("KIR3DS1: absent"), "{en}");
         assert!(en.contains("KIR2DS4: copy number uncertain (ratio 1.50)"), "{en}");
         assert_eq!(part["quality"]["ok"], false);

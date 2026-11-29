@@ -36,6 +36,6 @@ Every typing run writes, next to `OUTPREFIX`:
 | `copy_number[]` | per group: `gene`, `ratio`, `copies`, `certain`, `kmers` (specific 31-mers), `median` (their median depth) |
 | `copies[]` | per gene copy: `group`, `gene`, `allele`, `certain`, `resolution`, `equal`, `close` (alleles not ruled out: fit within the margin) |
 
-KIR names have 7 digits: 3 for the protein, 2 for the coding sequence, 2 for the rest of the gene
+KIR names have up to 7 digits: 3 for the protein, 2 for the coding sequence, 2 for the rest of the gene
 (`KIR2DL1*0030201`). A certain name `KIR2DL1*003` means: every allele not ruled out has the protein
 003.
