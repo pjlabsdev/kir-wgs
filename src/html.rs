@@ -103,6 +103,7 @@ h4.ah{font-size:12px;font-weight:500;letter-spacing:.1em;text-transform:uppercas
 .alist{font-size:12px;color:var(--mut);margin:4px 0 10px;overflow-wrap:anywhere}.alist b{color:var(--fg);font-weight:500}
 svg{-webkit-print-color-adjust:exact;print-color-adjust:exact;display:block;max-width:100%;height:auto;overflow:visible}
 svg text{font-family:'IBM Plex Mono',ui-monospace,monospace}
+@media (max-width:720px){.panel svg:not(.fdia){min-width:640px;max-width:none}}
 svg.fdia{margin:6px 0 10px}
 svg.fdia .fn{font:500 18px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--fg)}svg.fdia .fg{fill:var(--soft-fg);font-weight:400}
 svg.fdia .br,svg.fdia .ln{fill:none!important;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
@@ -515,9 +516,6 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
             .map(|x| {
                 let res = x["resolution"].as_str().unwrap_or("gene");
                 let mut s = format!("<div>{}", name_html(x["allele"].as_str().unwrap_or(""), x["certain"].as_str().unwrap_or(""), res));
-                if x["gene"] != g {
-                    s.push_str(&format!(" <span class=\"c\">{}</span>", esc(&val(&x["gene"]))));
-                }
                 s.push_str(&format!("<span class=\"full\">{}: {}</span>", t("gesichert", "certain"), esc(&res_label(res))));
                 if !list(&x["novel"]).is_empty() {
                     s.push_str(&format!("<span class=\"full warn\">{}</span>", t("neue Stelle: neues Allel nahe dem genannten", "new site: a new allele near the one named")));
@@ -610,11 +608,14 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         )
     ));
     // how to read a KIR allele name
-    let ex = copies.iter().find(|x| x["resolution"] == "5" || x["resolution"] == "7").and_then(|x| x["allele"].as_str()).unwrap_or("KIR2DL1*0030201");
+    // the example is a copy of this result, drawn with what is certain for it
+    let exc = copies.iter().find(|x| x["resolution"] == "5" || x["resolution"] == "7");
+    let ex = exc.and_then(|x| x["allele"].as_str()).unwrap_or("KIR2DL1*0030201");
+    let exres = exc.and_then(|x| x["resolution"].as_str()).unwrap_or("7");
     o.push_str(&format!(
         "<div class=\"legend\"><h3>{}</h3>{}<p class=\"note\">{}</p></div>\n",
         t("So liest man einen KIR-Allelnamen", "How to read a KIR allele name"),
-        fdia(ex, "7", de),
+        fdia(ex, exres, de),
         t(
             "Nach dem Gennamen und dem Stern: drei Stellen für das Protein (andere Aminosäuren), zwei für stille Änderungen in der kodierenden Sequenz, zwei für Änderungen außerhalb davon (Introns, untranslatierte Bereiche). Gesichert ist eine Stelle, wenn alle nicht ausgeschlossenen Allele in ihr übereinstimmen.",
             "After the gene name and the star: three digits for the protein (other amino acids), two for silent changes in the coding sequence, two for changes outside it (introns, untranslated regions). A digit is supported when all alleles not ruled out agree in it."
@@ -737,7 +738,7 @@ mod tests {
             "KIR2DL5B*0020101",
             "KIR2DL5B*0020102",
             "KIR2DL5B*0030101",
-            "KIR2DL5B</span>",
+            "<b>KIR2DL5B</b>",
             "lang=\"de\"",
             "lang=\"en\"",
             "Kernaussagen",
