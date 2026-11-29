@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New coding sites in exons that two genes share: read pairs that fit alleles of two genes equally count for a site where the read differs from all of these alleles at the same place, and the site goes to the gene whose own reads carry it (`KIR_NOVEL_SHARED=0`, `KIR_NOVEL_SHARED_OWN=0` restore). This finds KIR2DS2 c.5C>T (exon 1 as in KIR2DL2 and KIR2DL3), certain but wrong in 4 development and 1 check sample before. Development set (78): certain but wrong 18 to 14, certain statements 1098 to 1093; check set (30): 2 to 1, 454 to 452.
+
 - New coding sites: a site is dropped when another called allele of the same gene has that base at that position (`KIR_NOVEL_CALLED=0` restores), and a read that runs over the end of the allele sequence counts (`KIR_NOVEL_EDGE=0` restores). Development set (78): certain statements 1086 to 1098, certain but wrong 19 to 18; check set (30): 451 to 454, certain but wrong 2 and 2.
 
 ## 1.0.0 (2026-11-29)

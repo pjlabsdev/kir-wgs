@@ -30,6 +30,9 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_NOVEL_SPREAD=0` | on | a new site carried by less than three quarters of the reads caps only the copy it was seen on, not all copies of the gene |
 | `KIR_NOVEL_CALLED=0` | on | a new coding site counts also when another called allele of the same gene has that base at that position |
 | `KIR_NOVEL_EDGE=0` | on | a read that runs over the end of the allele sequence does not count for a new coding site |
+| `KIR_NOVEL_SHARED=0` | on | read pairs that fit alleles of two genes equally never count for a new coding site; with the rule on, they count where the read differs from all of these alleles at the same place |
+| `KIR_NOVEL_SHARED_OWN=0` | on | a site from shared read pairs stays on every gene the pairs fit; with the rule on, a gene without an own read that carries the base is cleared when another gene has one |
+| `KIR_NOVEL_OWN_DEPTH` | 0 | own reads with the known base a gene needs to be cleared of a shared site |
 | `KIR_FILL_INTRONS=0` | on | read by `build-db`: no completed second sequence for entries that lack introns (the earlier database, byte for byte) |
 
 ## Other switches

@@ -34,6 +34,22 @@ fn explained() -> bool {
     std::env::var("KIR_NOVEL_CALLED").map_or(true, |v| v != "0")
 }
 
+/// KIR_NOVEL_SHARED=0: pairs that fit alleles of two genes equally never count for a site
+fn shared() -> bool {
+    std::env::var("KIR_NOVEL_SHARED").map_or(true, |v| v != "0")
+}
+
+/// KIR_NOVEL_SHARED_OWN=0: a site from shared reads stays on every gene the reads fit
+fn shared_own() -> bool {
+    std::env::var("KIR_NOVEL_SHARED_OWN").map_or(true, |v| v != "0")
+}
+
+/// own reads with the known base a gene needs to be cleared of a shared site (KIR_NOVEL_OWN_DEPTH,
+/// default 0: no own read with the new base is enough; in NA18879 KIR2DL2 has no own read at c.5)
+fn own_depth() -> usize {
+    std::env::var("KIR_NOVEL_OWN_DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
 /// KIR_NOVEL_EDGE=0: a read that runs over the end of the sequence does not count for a site
 fn edge() -> bool {
     std::env::var("KIR_NOVEL_EDGE").map_or(true, |v| v != "0")
@@ -98,6 +114,9 @@ struct Tally {
     depth: AHashMap<(usize, usize), usize>,
     /// (allele, cds position, variant) -> (reads, reads that fit only this allele)
     alt: AHashMap<(usize, usize, Vec<u8>), (usize, usize)>,
+    /// from pairs that fit alleles of two genes equally: depth and (reads with the base)
+    sdepth: AHashMap<(usize, usize), usize>,
+    salt: AHashMap<(usize, usize, Vec<u8>), usize>,
 }
 
 /// for every copy: (cap of the resolution, descriptions of the new sites); cap "3" when every new
@@ -161,6 +180,56 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                 }
                 let tied: Vec<usize> = (0..n).filter(|&a| sc(a) == top).collect();
                 if tied.iter().any(|&a| group[a] != group[tied[0]]) {
+                    // a pair that fits alleles of two genes equally says nothing about most sites,
+                    // but a base that differs from all of them at the same place of the read is
+                    // new for whichever gene the read is from (KIR2DS2 c.5C>T: exon 1 is the same
+                    // in KIR2DL2 and KIR2DL3, 1 to 3 reads were left in 3 of 4 samples)
+                    if shared() {
+                        for m in 0..2 {
+                            // per tied allele: places of the read (in read direction) with another base
+                            let mut mm: Vec<(usize, Vec<(usize, Option<usize>, u8)>, bool)> = vec![];
+                            for &a in &tied {
+                                let Some(h) = best[a][m] else { continue };
+                                let x = &hits[m][h];
+                                let len = p.seq[m].len();
+                                let (lc, rc) = if x.fwd { (x.q_st, len - x.q_en) } else { (len - x.q_en, x.q_st) };
+                                let (lc, rc) = (if x.r_st <= 2 { 0 } else { lc }, if x.r_en + 2 >= seqs[a].len() { 0 } else { rc });
+                                let clean = x.nm <= max_nm() && lc + rc <= 5 && x.ops.iter().all(|o| o.0 == b'=' || o.0 == b'X');
+                                let qo: Vec<u8> = if x.fwd { p.seq[m].clone() } else { revcomp(&p.seq[m]) };
+                                let cpos = |r: usize| emap[a].iter().find(|e| r >= e.0 && r < e.1).map(|e| e.2 + r - e.0);
+                                let mut v = vec![];
+                                if clean {
+                                    for r in x.r_st..x.r_en {
+                                        if let Some(c) = cpos(r) {
+                                            *t.sdepth.entry((a, c)).or_default() += 1;
+                                        }
+                                    }
+                                    let (mut i, mut j) = (if x.fwd { x.q_st } else { len - x.q_en }, x.r_st);
+                                    for &(op, l) in &x.ops {
+                                        for _ in 0..l as usize {
+                                            if op == b'X' {
+                                                v.push((if x.fwd { i } else { len - 1 - i }, cpos(j), qo[i]));
+                                            }
+                                            i += 1;
+                                            j += 1;
+                                        }
+                                    }
+                                }
+                                mm.push((a, v, clean));
+                            }
+                            if mm.len() != tied.len() || mm.iter().any(|x| !x.2) {
+                                continue;
+                            }
+                            for (a, v, _) in &mm {
+                                for &(q, c, b) in v {
+                                    let Some(c) = c else { continue };
+                                    if mm.iter().all(|o| o.1.iter().any(|y| y.0 == q)) {
+                                        *t.salt.entry((*a, c, vec![b])).or_default() += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
                     continue;
                 }
                 // a pair that fits an allele of another gene almost as well may come from that gene,
@@ -246,6 +315,12 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
             for (k, v) in b.depth {
                 *a.depth.entry(k).or_default() += v;
             }
+            for (k, v) in b.sdepth {
+                *a.sdepth.entry(k).or_default() += v;
+            }
+            for (k, v) in b.salt {
+                *a.salt.entry(k).or_default() += v;
+            }
             for (k, v) in b.alt {
                 let e = a.alt.entry(k).or_default();
                 e.0 += v.0;
@@ -254,15 +329,44 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
             a
         });
     let share = min_share();
-    let mut sites: Vec<(usize, usize, Vec<u8>, usize, usize, usize)> = t
-        .alt
-        .iter()
-        .filter_map(|((a, c, v), &(k, u))| {
+    let mut keys: Vec<&(usize, usize, Vec<u8>)> = t.alt.keys().chain(t.salt.keys().filter(|k| !t.alt.contains_key(*k))).collect();
+    keys.sort();
+    let mut sites: Vec<(usize, usize, Vec<u8>, usize, usize, usize)> = keys
+        .into_iter()
+        .filter_map(|key| {
+            let (a, c, v) = (&key.0, &key.1, &key.2);
+            let (k, u) = t.alt.get(key).copied().unwrap_or((0, 0));
             let d = *t.depth.get(&(*a, *c)).unwrap_or(&0);
+            // with the reads shared between two genes, counted only when they carry the base
+            let (k, d) = match t.salt.get(key) {
+                Some(&ks) => (k + ks, d + *t.sdepth.get(&(*a, *c)).unwrap_or(&0)),
+                None => (k, d),
+            };
             (k >= MIN_ALT && d >= min_depth() && k as f64 >= share * d as f64).then(|| (*a, *c, v.clone(), k, u, d))
         })
         .collect();
     sites.sort();
+    // a site from reads shared between genes belongs to the gene whose own reads carry it too, when
+    // the own reads of the other gene show its known base there (KIR2DS2 c.5C>T was also put on
+    // KIR2DL2 and KIR2DL3: development set: certain statements 1098 to 1087 without this rule, 1093 with it, certain but wrong 14 in both)
+    if shared_own() {
+        let own = |s: &(usize, usize, Vec<u8>, usize, usize, usize)| (t.alt.get(&(s.0, s.1, s.2.clone())).map_or(0, |x| x.0), *t.depth.get(&(s.0, s.1)).unwrap_or(&0));
+        let is_shared = |s: &(usize, usize, Vec<u8>, usize, usize, usize)| t.salt.contains_key(&(s.0, s.1, s.2.clone()));
+        let drop: Vec<bool> = sites
+            .iter()
+            .map(|s| {
+                if std::env::var("KIR_NOVEL_DEBUG").map_or(false, |d| d == "shared") && is_shared(s) {
+                    eprintln!("novshared\t{}\tc.{}\town {:?}\tall {} of {}", names[s.0], s.1 + 1, own(s), s.3, s.5);
+                }
+                is_shared(s) && own(s).0 == 0 && own(s).1 >= own_depth() && sites.iter().any(|o| group[o.0] != group[s.0] && is_shared(o) && o.2 == s.2 && own(o).0 >= 1)
+            })
+            .collect();
+        let mut i = 0;
+        sites.retain(|_| {
+            i += 1;
+            !drop[i - 1]
+        });
+    }
     // a site seen on two alleles of one group through reads that fit both: it belongs to the one
     // with reads that fit only it, if the other has none
     let keep: Vec<bool> = sites
