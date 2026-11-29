@@ -16,6 +16,7 @@ fn usage() -> ! {
   eval TRUTHDIR OUTDIR LIST [T1KDIR]      copy number and alleles against the truth (tables on stdout, errors on stderr)
   bench LIST REPS RAW.tsv NAME=CMD ...    run time of each command per sample ({{s}}), resumable
   timing RAW.tsv                          medians per tool from bench
+  subsample R1 R2 FRAC OUT1 OUT2          the same fraction of read pairs from both files (lower depth)
   paper [--version V] [--date D] [--doi DOI] [--typ OUT.typ] > report.pdf   (needs --features paper)",
         env!("CARGO_PKG_VERSION")
     );
@@ -32,6 +33,7 @@ fn main() {
         Some("eval") if r.len() == 4 || r.len() == 5 => eval::eval(r[1], r[2], r[3], r.get(4).copied()),
         Some("bench") if r.len() >= 5 => bench::bench(r[1], r[2], r[3], &r[4..]),
         Some("timing") if r.len() == 2 => bench::timing(r[1]),
+        Some("subsample") if r.len() == 6 => bench::subsample(r[1], r[2], r[3], r[4], r[5]),
         Some("paper") => paper::main(&r[1..]),
         _ => usage(),
     }

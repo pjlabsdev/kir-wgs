@@ -107,3 +107,40 @@ pub fn timing(raw: &str) {
         println!("{tool}\t{}\t{runs}\t{}\t{wall:.1}\t{cpu:.1}\t{mb:.0}", per.len(), failed.get(tool).unwrap_or(&0));
     }
 }
+
+/// subsample R1 R2 FRAC OUT1 OUT2: keep a read pair when crc32(name) mod 1000 < FRAC * 1000, so
+/// that R1 and R2 keep the same pairs and a smaller fraction is a subset of a larger one (lower
+/// depth for the robustness measurement)
+pub fn subsample(r1: &str, r2: &str, frac: &str, o1: &str, o2: &str) {
+    use std::io::{BufRead, BufReader};
+    let frac: f64 = frac.parse().expect("FRAC");
+    let lim = (frac * 1000.0) as u32;
+    for (i, o) in [(r1, o1), (r2, o2)] {
+        let f = std::fs::File::open(i).unwrap_or_else(|e| panic!("{i}: {e}"));
+        let rd: Box<dyn std::io::Read> = if i.ends_with(".gz") { Box::new(flate2::read::MultiGzDecoder::new(f)) } else { Box::new(f) };
+        let mut rd = BufReader::new(rd);
+        let mut w = flate2::write::GzEncoder::new(std::fs::File::create(o).unwrap_or_else(|e| panic!("{o}: {e}")), flate2::Compression::fast());
+        let mut rec = [String::new(), String::new(), String::new(), String::new()];
+        loop {
+            for l in rec.iter_mut() {
+                l.clear();
+            }
+            if rd.read_line(&mut rec[0]).unwrap() == 0 {
+                break;
+            }
+            for l in rec[1..].iter_mut() {
+                rd.read_line(l).unwrap();
+            }
+            let name = rec[0][1..].split_whitespace().next().unwrap_or("");
+            let name = name.rsplit_once('/').map_or(name, |(a, _)| a);
+            let mut c = flate2::Crc::new();
+            c.update(name.as_bytes());
+            if c.sum() % 1000 < lim {
+                for l in &rec {
+                    w.write_all(l.as_bytes()).unwrap();
+                }
+            }
+        }
+        w.finish().unwrap();
+    }
+}

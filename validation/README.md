@@ -26,6 +26,7 @@ the unseen set is measured once with a frozen version.
 | `truth KIR.DAT SAMPLE HAP REGION.fa` | gene copies and nearest alleles of one haplotype (TSV on stdout) |
 | `eval TRUTHDIR OUTDIR LIST [T1KDIR]` | copy number and alleles against the truth; tables on stdout (per gene, per tool, and per tool and gene as rows `TOOL/GENE`), every error on stderr |
 | `bench LIST REPS RAW.tsv NAME=CMD ...` | run time: every command (`{s}` is the sample) through `sh -c`, tools alternating, wall and CPU time and peak memory from wait4, load average before each run; resumable (macOS, Linux) |
+| `subsample R1 R2 FRAC OUT1 OUT2` | the same read pairs from both files, chosen by a checksum of the name (lower depth) |
 | `timing RAW.tsv` | per tool the median over samples of the per-sample median, and the largest peak memory |
 | `paper [--version V] [--date D] [--doi DOI] [--typ OUT.typ]` | the software report as PDF on stdout, typeset with Typst from the files under `results` (`cargo build --release --features paper`); `KIR_RESULTS` sets another results folder |
 
@@ -42,4 +43,5 @@ comparison counts distinct 3-digit alleles found and extra.
 | `results/dev` | 78 development samples, `eval.tsv` from `kir-wgs-validate eval truth OUT validation/samples/dev.txt T1KDIR` |
 | `results/check` | 30 check samples, the same with `check.txt` |
 | `results/timing` | run time of kir-wgs and T1K: `raw.tsv` from `kir-wgs-validate bench samples.txt 3 raw.tsv ...` (both with 4 threads on the same FASTQ), `timing.tsv` from `kir-wgs-validate timing raw.tsv`, the machine in `setup.txt` |
+| `results/depth` | lower depth: 10 development samples (`samples.txt`) at 30x, and with `subsample` at 0.5 (15x) and 0.333 (10x), kir-wgs and T1K on the same reads (`eval_30x.tsv`, `eval_15x.tsv`, `eval_10x.tsv`) |
 | `results/db-stat.tsv` | alleles per gene of IPD-KIR 2.15.0 (`kir-wgs-validate db-stat kir.dat`) |
