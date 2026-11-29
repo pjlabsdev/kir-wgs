@@ -12,6 +12,9 @@ use crate::typing::Copy;
 use ahash::AHashMap;
 use rayon::prelude::*;
 
+/// the cap of a copy whose name cannot be certain beyond the gene
+pub const CAP_GENE: Option<&'static str> = Some("gene");
+
 pub fn enabled() -> bool {
     std::env::var("KIR_NOVEL").map_or(true, |v| v != "0")
 }

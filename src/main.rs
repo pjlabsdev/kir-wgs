@@ -199,6 +199,18 @@ fn run(a: &[String], trace: Vec<String>) {
             runlog::decision("typing", &c.group, &format!("{} is a new allele near this name", c.allele), if cap == "3" { "reads carry a new coding site that keeps the amino acid: certain at most at 3 digits" } else { "reads carry a new coding site: only the gene is certain" }, json!({"sites": c.novel}));
         }
     }
+    // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:
+    // the reads can fit it, but the name cannot be certain. In the evaluation such a call never
+    // equals the coding sequence of an assembled copy: 78 development samples 42 certain calls of
+    // such entries, 30 check samples 8, 115 further samples 37 (KIR_PARTIAL_CERT=1: as before)
+    if std::env::var("KIR_PARTIAL_CERT").map_or(true, |v| v != "1") {
+        for c in ty.copies.iter_mut() {
+            if db.alleles.iter().any(|a| a.name == c.allele && !a.filled.is_empty()) {
+                c.cap = kirwgs::novel::CAP_GENE;
+                runlog::decision("typing", &c.group, &format!("{} is an entry without all exons", c.allele), "its protein is not fully known: only the gene is certain", json!({}));
+            }
+        }
+    }
     for c in &ty.copies {
         runlog::trace(&c.group, "copy", json!({"allele": c.allele, "equal": c.equal, "close": c.close}));
     }

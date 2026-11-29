@@ -189,6 +189,7 @@ pub const KNOBS: &[(&str, &str)] = &[
     ("KIR_PAIR_CERT", "on (other allele pairs within the margin count as not ruled out)"),
     ("KIR_CERT_EXON", "on (the margin is measured on exon edits alone)"),
     ("KIR_PAIR_CLASS", "on (pair search for certainty: one candidate per set of equal exons)"),
+    ("KIR_PARTIAL_CERT", "off (1: a call of an entry without all exons can be certain)"),
     ("KIR_NOVEL", "on (0: no check for new coding sites)"),
     ("KIR_NOVEL_SHARE", "0.25"),
     ("KIR_NOVEL_NM", "3 (differences a read may have to count for a new site)"),

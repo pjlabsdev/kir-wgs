@@ -20,6 +20,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_PAIR_CERT=0` | on | other allele pairs within the margin do not count as not ruled out |
 | `KIR_CERT_EXON=0` | on | the margin is measured on all edits, introns weighted as in the fit, instead of on exon edits alone |
 | `KIR_PAIR_CLASS=0` | on | the pair search for what is not ruled out takes the 40 best alleles instead of the 40 best with different exons |
+| `KIR_PARTIAL_CERT=1` | off | a call of an IPD-KIR entry that lacks exons can be certain beyond the gene, as before |
 | `KIR_NOVEL=0` | on | no check for new coding sites (positions in the exons where the reads of a copy carry another base than the call); with the check, such a copy is certain only as a gene, or at 3 digits when the site keeps the amino acid |
 | `KIR_NOVEL_SHARE` | 0.25 | share of the reads at a position that must carry the other base (at least 4 reads, depth at least 8) |
 | `KIR_NOVEL_NM` | 3 | differences a read may have to count for a new site |
