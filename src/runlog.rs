@@ -202,6 +202,8 @@ pub const KNOBS: &[(&str, &str)] = &[
     ("KIR_NOVEL_SHARED", "on (0: pairs that fit alleles of two genes equally never count for a new site)"),
     ("KIR_NOVEL_SHARED_OWN", "on (0: a site from shared pairs stays on every gene the pairs fit)"),
     ("KIR_NOVEL_OWN_DEPTH", "0 (own reads with the known base that clear a gene of a shared site)"),
+    ("KIR_NOVEL_SUPPORT", "on (0: no check that reads carry the bases only the called allele has)"),
+    ("KIR_NOVEL_SUPPORT_MIN", "2 (positions without a read that make a called allele uncertain)"),
     ("KIR_FILL_INTRONS", "on (build-db; 0: no completed sequences for entries that lack introns)"),
     ("KIR_TRACE", "none"),
     ("KIR_FORCE", "none (debugging)"),

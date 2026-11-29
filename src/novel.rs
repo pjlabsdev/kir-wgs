@@ -50,6 +50,16 @@ fn own_depth() -> usize {
     std::env::var("KIR_NOVEL_OWN_DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
+/// KIR_NOVEL_SUPPORT=0: no check that reads carry the bases only the called allele has
+fn support() -> bool {
+    std::env::var("KIR_NOVEL_SUPPORT").map_or(true, |v| v != "0")
+}
+
+/// positions without a read that make a called allele uncertain (KIR_NOVEL_SUPPORT_MIN)
+fn support_min() -> usize {
+    std::env::var("KIR_NOVEL_SUPPORT_MIN").ok().and_then(|v| v.parse().ok()).unwrap_or(2)
+}
+
 /// KIR_NOVEL_EDGE=0: a read that runs over the end of the sequence does not count for a site
 fn edge() -> bool {
     std::env::var("KIR_NOVEL_EDGE").map_or(true, |v| v != "0")
@@ -116,6 +126,8 @@ struct Tally {
     alt: AHashMap<(usize, usize, Vec<u8>), (usize, usize)>,
     /// from pairs that fit alleles of two genes equally: depth and (reads with the base)
     sdepth: AHashMap<(usize, usize), usize>,
+    /// depth from clean reads that fit only this allele
+    udepth: AHashMap<(usize, usize), usize>,
     salt: AHashMap<(usize, usize, Vec<u8>), usize>,
 }
 
@@ -260,6 +272,9 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                         for r in x.r_st..x.r_en {
                             if let Some(c) = cpos(r) {
                                 *t.depth.entry((a, c)).or_default() += 1;
+                                if unique && clean {
+                                    *t.udepth.entry((a, c)).or_default() += 1;
+                                }
                             }
                         }
                         let (mut i, mut j) = (if x.fwd { x.q_st } else { p.seq[m].len() - x.q_en }, x.r_st);
@@ -314,6 +329,9 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
         .reduce(Tally::default, |mut a, b| {
             for (k, v) in b.depth {
                 *a.depth.entry(k).or_default() += v;
+            }
+            for (k, v) in b.udepth {
+                *a.udepth.entry(k).or_default() += v;
             }
             for (k, v) in b.sdepth {
                 *a.sdepth.entry(k).or_default() += v;
@@ -411,6 +429,43 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                     _ => "3",
                 });
                 o.1.push(desc.clone());
+            }
+        }
+    }
+    // a called allele whose own base at a coding position no read carries: where it differs from
+    // every other called allele of its gene, the reads of its copy fit only it. None there while
+    // the others are covered means the copy has the other base, and the call is not exact
+    // (HG03041 KIR3DP1*077 next to *015: the copy is *003 with a new site, all reads at the two
+    // sites of *077 fit *015)
+    if support() {
+        for a in 0..n {
+            let ca = db.alleles[called[a]].cds.as_bytes();
+            let others: Vec<usize> = (0..n).filter(|&b| b != a && group[b] == group[a]).collect();
+            if others.is_empty() || others.iter().any(|&b| db.alleles[called[b]].cds.len() != ca.len()) {
+                continue;
+            }
+            let mut bad: Vec<String> = vec![];
+            for c in 0..ca.len() {
+                if others.iter().any(|&b| db.alleles[called[b]].cds.as_bytes()[c] == ca[c]) {
+                    continue;
+                }
+                let ud = *t.udepth.get(&(a, c)).unwrap_or(&0);
+                let od = others.iter().map(|&b| *t.depth.get(&(b, c)).unwrap_or(&0)).max().unwrap_or(0);
+                if ud == 0 && od >= min_depth() {
+                    bad.push(format!("c.{} (no read with {}, {od} with another base)", c + 1, ca[c] as char));
+                }
+            }
+            // one position alone was wrong more often than right (development set: 4 certain
+            // statements lost, 1 of them wrong; check set 2 lost, none wrong)
+            if bad.len() < support_min() {
+                continue;
+            }
+            log(format!("unsupported {} {}", names[a], bad.join(", ")));
+            for (ci, cp) in copies.iter().enumerate() {
+                if cp.allele == names[a] {
+                    out[ci].0 = Some("gene");
+                    out[ci].1.extend(bad.iter().cloned());
+                }
             }
         }
     }
