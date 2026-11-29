@@ -22,13 +22,14 @@ noodles = { version = "0.119", features = ["bam", "cram", "sam", "bgzf", "core",
 typst = { version = "0.15.1", optional = true }
 typst-layout = { version = "0.15.1", optional = true }
 typst-pdf = { version = "0.15.1", optional = true }
+typst-svg = { version = "0.15.1", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 # kir-wgs-validate bench: wait4 gives time and memory of a finished process
 libc = "=0.2.191"
 
 [features]
-paper = ["dep:typst", "dep:typst-layout", "dep:typst-pdf"]
+paper = ["dep:typst", "dep:typst-layout", "dep:typst-pdf", "dep:typst-svg"]
 
 [profile.release]
 opt-level = 3

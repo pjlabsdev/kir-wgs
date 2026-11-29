@@ -54,7 +54,8 @@ impl World for Doc {
 }
 
 /// main.typ plus further files (figures) by name -> PDF bytes; errors name the source line
-pub fn pdf(main: &str, files: &[(String, Vec<u8>)], today: (i32, u8, u8)) -> Vec<u8> {
+/// the PDF and every page as SVG (for the HTML version of the report)
+pub fn pdf(main: &str, files: &[(String, Vec<u8>)], today: (i32, u8, u8)) -> (Vec<u8>, Vec<String>) {
     let fonts: Vec<Font> = FONTS.iter().flat_map(|f| Font::iter(Bytes::new(f.to_vec()))).collect();
     let book = FontBook::from_fonts(&fonts);
     let id = fid("main.typ");
@@ -73,5 +74,7 @@ pub fn pdf(main: &str, files: &[(String, Vec<u8>)], today: (i32, u8, u8)) -> Vec
         std::process::exit(1)
     });
     let opts = typst_pdf::PdfOptions { creator: typst::foundations::Smart::Custom(Some("kir-wgs-validate paper".into())), ..Default::default() };
-    typst_pdf::pdf(&doc, &opts).unwrap_or_else(|e| panic!("pdf: {e:?}"))
+    let pdf = typst_pdf::pdf(&doc, &opts).unwrap_or_else(|e| panic!("pdf: {e:?}"));
+    let svg = doc.pages().iter().map(|p| typst_svg::svg(p, &typst_svg::SvgOptions::default())).collect();
+    (pdf, svg)
 }

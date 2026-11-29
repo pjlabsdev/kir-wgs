@@ -17,7 +17,7 @@ const BAD: &str = "#B3261E";
 const GOLD: &str = "#a88600";
 const GREY: &str = "#9A978E";
 const PALE: &str = "#D9D6CD";
-const FONT: &str = "IBM Plex Mono";
+const FONT: &str = "'IBM Plex Mono', monospace";
 
 const MAIN: &str = include_str!("report/main.typ");
 const ABLAUF: &str = include_str!("../../../docs/ablauf.html");
@@ -367,7 +367,7 @@ fn values(res: &str, version: &str, date: &str, doi: &str) -> (HashMap<String, S
 }
 
 pub fn main(a: &[&str]) {
-    let (mut version, mut date, mut doi, mut typ) = (env!("CARGO_PKG_VERSION").to_string(), "November 2026".to_string(), "(assigned at release)".to_string(), None);
+    let (mut version, mut date, mut doi, mut typ, mut html) = (env!("CARGO_PKG_VERSION").to_string(), "November 2026".to_string(), "(assigned at release)".to_string(), None, None);
     let mut i = 0;
     while i < a.len() {
         let v = a.get(i + 1).map(|s| s.to_string()).unwrap_or_else(|| panic!("{} needs a value", a[i]));
@@ -376,6 +376,7 @@ pub fn main(a: &[&str]) {
             "--date" => date = v,
             "--doi" => doi = v,
             "--typ" => typ = Some(v),
+            "--html" => html = Some(v),
             o => panic!("unknown option {o}"),
         }
         i += 2;
@@ -392,18 +393,37 @@ pub fn main(a: &[&str]) {
         ("fig2.svg".to_string(), fig_t1k(&sets[2], &format!("Distinct 3-digit alleles per gene, {un} unseen samples")).into_bytes()),
         ("fig3.svg".to_string(), fig_cert(&sets[2], &format!("Gene copies by what kir-wgs states at 3 digits, {un} unseen samples")).into_bytes()),
     ];
-    let pdf = pdf_bytes(&src, &figs);
+    let (pdf, pages) = pdf_bytes(&src, &figs);
+    if let Some(p) = html {
+        std::fs::write(&p, html_page(&v["title"], &version, &pages)).expect("write .html");
+    }
     use std::io::Write;
     std::io::stdout().write_all(&pdf).unwrap();
 }
 
 #[cfg(feature = "paper")]
-fn pdf_bytes(src: &str, figs: &[(String, Vec<u8>)]) -> Vec<u8> {
+fn pdf_bytes(src: &str, figs: &[(String, Vec<u8>)]) -> (Vec<u8>, Vec<String>) {
     crate::typ::pdf(src, figs, (2026, 11, 28))
 }
 
+/// the HTML version: the same pages as the PDF, one SVG per page, so that both show the same text
+fn html_page(title: &str, version: &str, pages: &[String]) -> String {
+    let mut h = format!(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{title}</title>\n<meta name=\"description\" content=\"kir-wgs software report, version {version}. Peter Jungwirth, PJ Labs.\">\n<style>body{{margin:0;background:#e8e6dc;font-family:'IBM Plex Mono',monospace}}header{{max-width:860px;margin:0 auto;padding:16px;font-size:13px;color:#141413}}header a{{color:#8a6d00}}.page{{max-width:860px;margin:0 auto 24px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}}.page svg{{display:block;width:100%;height:auto}}@media print{{header{{display:none}}.page{{box-shadow:none;margin:0;break-after:page}}}}</style>\n</head>\n<body>\n<header>{title} · version {version} · <a href=\"kir-wgs-report.pdf\">PDF</a></header>\n"
+    );
+    for p in pages {
+        // drop the XML declaration of each page; the SVG goes inline
+        let p = p.find("<svg").map_or(p.as_str(), |i| &p[i..]);
+        h.push_str("<div class=\"page\">");
+        h.push_str(p);
+        h.push_str("</div>\n");
+    }
+    h.push_str("</body>\n</html>\n");
+    h
+}
+
 #[cfg(not(feature = "paper"))]
-fn pdf_bytes(_: &str, _: &[(String, Vec<u8>)]) -> Vec<u8> {
+fn pdf_bytes(_: &str, _: &[(String, Vec<u8>)]) -> (Vec<u8>, Vec<String>) {
     eprintln!("the report needs the Typst feature: cargo build --release --features paper");
     std::process::exit(2)
 }

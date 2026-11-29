@@ -192,7 +192,7 @@ fn numbers_from_validation() {
 #[test]
 fn readme_numbers() {
     let r = std::fs::read_to_string(format!("{ROOT}/README.md")).unwrap();
-    for (set, label) in [("dev", "development"), ("check", "check")] {
+    for (set, label) in [("dev", "development"), ("check", "check"), ("unseen", "unseen")] {
         let t = std::fs::read_to_string(format!("{ROOT}/validation/results/{set}/eval.tsv")).unwrap();
         let get = |row: &str, col: &str| -> String {
             let mut head: Vec<&str> = vec![];
