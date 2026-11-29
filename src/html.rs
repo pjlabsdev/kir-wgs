@@ -16,10 +16,10 @@ const FONT500: &[u8] = include_bytes!("fonts/plex-mono-500.woff2");
 /// the gene loci in their usual order in the KIR cluster on 19q13.4, centromeric to telomeric; the
 /// first six form the centromeric half, the rest the telomeric half (from KIR2DL4 on). Genes in one
 /// entry are variants at the same place: KIR2DL2/KIR2DL3 and KIR3DL1/KIR3DS1 are alleles of one
-/// locus, KIR2DS4 (telomeric A) and KIR2DS1 (telomeric B) take the same place.
-const LOCI: [&[&str]; 10] = [
+/// locus (IPD-KIR; Gourraud et al. 2010). KIR2DS1 and KIR2DS4 are separate loci.
+const LOCI: [&[&str]; 11] = [
     &["KIR3DL3"], &["KIR2DS2"], &["KIR2DL3", "KIR2DL2"], &["KIR2DP1"], &["KIR2DL1"], &["KIR3DP1"],
-    &["KIR2DL4"], &["KIR3DL1", "KIR3DS1"], &["KIR2DS4", "KIR2DS1"], &["KIR3DL2"],
+    &["KIR2DL4"], &["KIR3DL1", "KIR3DS1"], &["KIR2DS1"], &["KIR2DS4"], &["KIR3DL2"],
 ];
 /// genes of B haplotypes that lie in the centromeric half (between KIR2DL2 and KIR2DP1) or in the
 /// telomeric half (between KIR3DS1 and KIR2DS1), depending on the haplotype
@@ -264,14 +264,15 @@ fn fdia(allele: &str, res: &str, de: bool) -> String {
 /// dashed; the three B genes whose place changes between haplotypes apart; in each box the copies
 fn gene_map(rep: &Value, de: bool) -> String {
     let cn = rep["copy_number"].as_array().cloned().unwrap_or_default();
-    let (w, step, bw, y0, bh) = (960.0, 70.0, 64.0, 30.0, 60.0);
-    let gap = 34.0;
-    let mx = 2.0 + 10.0 * step + gap;
+    let (w, step, bw, y0, bh) = (960.0, 66.0, 60.0, 30.0, 60.0);
+    let gap = 28.0;
+    let nl = LOCI.len() as f64;
+    let mx = 2.0 + nl * step + gap;
     let mut s = format!("<svg viewBox=\"0 0 {w} 136\" width=\"{w}\" role=\"img\" aria-label=\"{}\">", if de { "Gen-Karte der KIR-Region" } else { "Gene map of the KIR region" });
     s.push_str(&format!(
         "<text class=\"axt\" x=\"2\" y=\"12\">{}</text><text class=\"axt\" x=\"{:.1}\" y=\"12\" text-anchor=\"end\">{}</text><text class=\"axt\" x=\"{mx:.1}\" y=\"12\">{}</text>",
         if de { "◂ ZENTROMERISCH" } else { "◂ CENTROMERIC" },
-        2.0 + 10.0 * step - 6.0,
+        2.0 + nl * step - 6.0,
         if de { "TELOMERISCH ▸" } else { "TELOMERIC ▸" },
         if de { "LAGE WECHSELND" } else { "PLACE VARIES" }
     ));
@@ -327,7 +328,7 @@ fn gene_map(rep: &Value, de: bool) -> String {
         2.0 + 3.0 * step - 3.0,
         y0 + bh + 22.0,
         if de { "zentromerische Hälfte" } else { "centromeric half" },
-        2.0 + 8.0 * step - 3.0,
+        2.0 + (6.0 + nl) / 2.0 * step - 3.0,
         y0 + bh + 22.0,
         if de { "telomerische Hälfte" } else { "telomeric half" }
     ));
@@ -512,8 +513,8 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         t("nicht vorhanden", "absent"),
         t("Rahmengen", "framework gene"),
         t(
-            "Übliche Lage der Gene auf Chromosom 19q13.4, je Kasten die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. Übereinander stehen Varianten derselben Stelle: KIR2DL2 und KIR2DL3 sowie KIR3DL1 und KIR3DS1 sind Allele je eines Genorts; KIR2DS4 (telomerisch A) und KIR2DS1 (telomerisch B) nehmen dieselbe Stelle ein. KIR2DL5, KIR2DS3 und KIR2DS5 liegen je nach B-Haplotyp in der zentromerischen oder der telomerischen Hälfte. Die Karte zeigt die übliche Ordnung, nicht die gemessene: Welche Gene auf demselben Chromosom liegen, bestimmen kurze Reads nicht.",
-            "Usual place of the genes on chromosome 19q13.4, in each box the copy number of this sample, “?” when the copy number is uncertain. Stacked boxes are variants of the same place: KIR2DL2 and KIR2DL3 as well as KIR3DL1 and KIR3DS1 are alleles of one locus each; KIR2DS4 (telomeric A) and KIR2DS1 (telomeric B) take the same place. KIR2DL5, KIR2DS3 and KIR2DS5 lie in the centromeric or the telomeric half, depending on the B haplotype. The map shows the usual order, not a measured one: short reads do not determine which genes lie on the same chromosome."
+            "Übliche Lage der Gene auf Chromosom 19q13.4, je Kasten die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. Übereinander stehen Varianten derselben Stelle: KIR2DL2 und KIR2DL3 sowie KIR3DL1 und KIR3DS1 gelten als Allele je eines Genorts. KIR2DL5, KIR2DS3 und KIR2DS5 können je nach Haplotyp in der zentromerischen oder in der telomerischen Hälfte liegen (KIR2DL5B zentromerisch, KIR2DL5A telomerisch). Die Karte zeigt die übliche Ordnung, nicht die gemessene: Welche Gene auf demselben Chromosom liegen, bestimmen kurze Reads nicht.",
+            "Usual place of the genes on chromosome 19q13.4, in each box the copy number of this sample, “?” when the copy number is uncertain. Stacked boxes are variants of the same place: KIR2DL2 and KIR2DL3 as well as KIR3DL1 and KIR3DS1 are regarded as alleles of one locus each. KIR2DL5, KIR2DS3 and KIR2DS5 can lie in the centromeric or in the telomeric half, depending on the haplotype (KIR2DL5B centromeric, KIR2DL5A telomeric). The map shows the usual order, not a measured one: short reads do not determine which genes lie on the same chromosome."
         )
     ));
 

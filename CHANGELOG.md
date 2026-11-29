@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Result page `PREFIX.html` in the look of the hla-wgs page: head card with report number and quality, tabs “Result” and “Details per gene”, summary cards, explanations on hover. New inline SVG graphics: gene map of the KIR region (copies per gene, A and B genes, framework genes), copy-number plot (ratio per gene against whole numbers with the ±0.3 band), resolution chart, and per gene copy a diagram of the allele name (digits 1–3, 4–5, 6–7, supported or not).
-- Gene map by locus: alleles of one locus stacked (KIR2DL2/2DL3, KIR3DL1/3DS1; KIR2DS4/2DS1 at the same place), KIR2DL5, KIR2DS3 and KIR2DS5 apart as genes whose half changes; copy number certain when the ratio is less than 0.3 from a whole number (texts now say so); flank depth described as the median k-mer count of the flank 31-mers.
+- Gene map by locus: alleles of one locus stacked (KIR2DL2/2DL3, KIR3DL1/3DS1; KIR2DS1 and KIR2DS4 are loci of their own, after Gourraud et al. 2010), KIR2DL5, KIR2DS3 and KIR2DS5 apart as genes whose half changes; copy number certain when the ratio is less than 0.3 from a whole number (texts now say so); flank depth described as the median k-mer count of the flank 31-mers.
 
 ## 1.0.0 (2026-11-29)
 

@@ -228,6 +228,7 @@ pub fn build(prefix: &str) -> Result<Value, String> {
         json!({"id": "ipd", "apa": "Robinson, J., Waller, M. J., Stoehr, P., & Marsh, S. G. E. (2005). IPD—the Immuno Polymorphism Database. Nucleic Acids Research, 33(suppl_1), D523–D526.", "doi": "10.1093/nar/gki032"}),
         json!({"id": "kir-nomenclature", "apa": "Marsh, S. G. E., Parham, P., Dupont, B., et al. (2003). Killer-cell immunoglobulin-like receptor (KIR) nomenclature report, 2002. Tissue Antigens, 62(1), 79–86.", "doi": "10.1034/j.1399-0039.2003.00072.x"}),
         json!({"id": "hprc", "apa": "Liao, W.-W., Asri, M., Ebler, J., et al. (2023). A draft human pangenome reference. Nature, 617, 312–324.", "doi": "10.1038/s41586-023-05896-x"}),
+        json!({"id": "kir-ld", "apa": "Gourraud, P.-A., Meenagh, A., Cambon-Thomsen, A., & Middleton, D. (2010). Linkage disequilibrium organization of the human KIR superlocus: implications for KIR data analyses. Immunogenetics, 62(11), 729–740.", "doi": "10.1007/s00251-010-0478-4"}),
         json!({"id": "hgsvc", "apa": "Logsdon, G. A., Ebert, P., Audano, P. A., et al. (2025). Complex genetic variation in nearly complete human genomes. Nature, 644, 430–441."}),
     ];
     let link = if crate::html::DOI.is_empty() { crate::html::REPO.to_string() } else { format!("https://doi.org/{}", crate::html::DOI) };
