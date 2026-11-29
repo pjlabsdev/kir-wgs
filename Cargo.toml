@@ -1,6 +1,6 @@
 [package]
 name = "kir-wgs"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 description = "KIR typing from whole-genome sequencing reads: copy number and alleles of every KIR gene"
 license = "MIT"

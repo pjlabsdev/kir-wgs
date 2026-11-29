@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.0 (2026-11-29)
+
 First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
 
 - Database from the IPD-KIR flat file (`kir-wgs build-db kir.dat DBDIR`); the data are never shipped.
