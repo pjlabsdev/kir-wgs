@@ -23,10 +23,13 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_PARTIAL_CERT=1` | off | a call of an IPD-KIR entry that lacks exons can be certain beyond the gene, as before |
 | `KIR_NOVEL=0` | on | no check for new coding sites (positions in the exons where the reads of a copy carry another base than the call); with the check, such a copy is certain only as a gene, or at 3 digits when the site keeps the amino acid |
 | `KIR_NOVEL_SHARE` | 0.25 | share of the reads at a position that must carry the other base (at least 4 reads, depth at least 8) |
+| `KIR_NOVEL_DEPTH` | 8 | reads that must cover a position for a new coding site |
 | `KIR_NOVEL_NM` | 3 | differences a read may have to count for a new site |
 | `KIR_NOVEL_GAP` | 20 | alignment score by which a pair must fit its gene better than any other called gene to count for a new site |
 | `KIR_NOVEL_DEBUG` | none | debugging: `ALLELE:POS` prints the pairs that carry a site |
 | `KIR_NOVEL_SPREAD=0` | on | a new site carried by less than three quarters of the reads caps only the copy it was seen on, not all copies of the gene |
+| `KIR_NOVEL_CALLED=0` | on | a new coding site counts also when another called allele of the same gene has that base at that position |
+| `KIR_NOVEL_EDGE=0` | on | a read that runs over the end of the allele sequence does not count for a new coding site |
 | `KIR_FILL_INTRONS=0` | on | read by `build-db`: no completed second sequence for entries that lack introns (the earlier database, byte for byte) |
 
 ## Other switches

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New coding sites: a site is dropped when another called allele of the same gene has that base at that position (`KIR_NOVEL_CALLED=0` restores), and a read that runs over the end of the allele sequence counts (`KIR_NOVEL_EDGE=0` restores). Development set (78): certain statements 1086 to 1098, certain but wrong 19 to 18; check set (30): 451 to 454, certain but wrong 2 and 2.
+
 ## 1.0.0 (2026-11-29)
 
 First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.

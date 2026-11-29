@@ -21,9 +21,22 @@ pub fn enabled() -> bool {
 
 /// a site needs this many reads with the other base, this depth and this share of the depth
 const MIN_ALT: usize = 4;
-const MIN_DEPTH: usize = 8;
+/// reads that must cover a site (KIR_NOVEL_DEPTH)
+fn min_depth() -> usize {
+    std::env::var("KIR_NOVEL_DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(8)
+}
 fn min_share() -> f64 {
     std::env::var("KIR_NOVEL_SHARE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.25)
+}
+
+/// KIR_NOVEL_CALLED=0: a site counts also when another called allele of the gene has that base
+fn explained() -> bool {
+    std::env::var("KIR_NOVEL_CALLED").map_or(true, |v| v != "0")
+}
+
+/// KIR_NOVEL_EDGE=0: a read that runs over the end of the sequence does not count for a site
+fn edge() -> bool {
+    std::env::var("KIR_NOVEL_EDGE").map_or(true, |v| v != "0")
 }
 
 /// KIR_NOVEL_SPREAD=0: a site caps only the copy whose allele it was seen on
@@ -167,7 +180,12 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
                         // of another gene carry several (22 development samples without this rule:
                         // 124 copies flagged, clusters of 5 to 10 sites in one exon of KIR2DL4 and
                         // KIR3DL2 in most samples)
-                        let clean = x.nm <= max_nm() && x.q_en - x.q_st + 5 >= p.seq[m].len();
+                        // the part of a read beyond the end of the sequence cannot align and is not a
+                        // sign of another gene (KIR2DS2 c.5C>T in HG03369, HG03579, NA18508, NA18879:
+                        // 60 bases before exon 1 the sequence ends, 4 of 7 reads counted before)
+                        let (lc, rc) = if x.fwd { (x.q_st, p.seq[m].len() - x.q_en) } else { (p.seq[m].len() - x.q_en, x.q_st) };
+                        let (lc, rc) = if edge() { (if x.r_st <= 2 { 0 } else { lc }, if x.r_en + 2 >= seqs[a].len() { 0 } else { rc }) } else { (lc, rc) };
+                        let clean = x.nm <= max_nm() && lc + rc <= 5;
                         let qo: Vec<u8> = if x.fwd { p.seq[m].clone() } else { revcomp(&p.seq[m]) };
                         let cpos = |r: usize| emap[a].iter().find(|e| r >= e.0 && r < e.1).map(|e| e.2 + r - e.0);
                         for r in x.r_st..x.r_en {
@@ -241,7 +259,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
         .iter()
         .filter_map(|((a, c, v), &(k, u))| {
             let d = *t.depth.get(&(*a, *c)).unwrap_or(&0);
-            (k >= MIN_ALT && d >= MIN_DEPTH && k as f64 >= share * d as f64).then(|| (*a, *c, v.clone(), k, u, d))
+            (k >= MIN_ALT && d >= min_depth() && k as f64 >= share * d as f64).then(|| (*a, *c, v.clone(), k, u, d))
         })
         .collect();
     sites.sort();
@@ -258,6 +276,14 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
             continue;
         }
         let (a, c, v, k, u, d) = s;
+        // the base is the one another called allele of the gene has there: the reads are that
+        // copy's, placed here because its introns fit them worse (an allele known only by its CDS
+        // has its backbone's introns; KIR2DL1*00601 next to *003 or *126 in 5 of 78 development
+        // samples, c.796)
+        let ca = db.alleles[called[*a]].cds.as_bytes();
+        if explained() && v.len() == 1 && (0..n).any(|b| b != *a && group[b] == group[*a] && { let cb = db.alleles[called[b]].cds.as_bytes(); cb.len() == ca.len() && cb.get(*c) == Some(&v[0]) }) {
+            continue;
+        }
         let cds = db.alleles[called[*a]].cds.as_bytes();
         let kind: &'static str = if v.len() == 1 && c / 3 * 3 + 3 <= cds.len() {
             let co = &cds[c / 3 * 3..c / 3 * 3 + 3];
