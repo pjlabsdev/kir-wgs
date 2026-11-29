@@ -76,16 +76,30 @@ fn introns<'a>(a: &'a Gseq, b: &'a Gseq) -> impl Iterator<Item = (usize, usize, 
     })
 }
 
-/// a with every intron that is at least SHORT shorter than b's replaced by b's; None when a lacks
-/// nothing
+/// a flank shorter than this (the pad the typing keeps around the exons) counts as missing
+const FLANK: usize = 60;
+
+/// a with every intron that is at least SHORT shorter than b's replaced by b's, and a flank shorter
+/// than FLANK by b's (an allele without the bases before its first exon cannot hold the reads that
+/// start there, which then cost it less than a mismatch costs a complete allele: with completed
+/// introns alone KIR3DL3*005 was called in place of 00901, 01101 and 035 in 4 of 54 development
+/// samples); None when a lacks nothing
 fn completed(a: &Gseq, b: &Gseq) -> Option<Gseq> {
     let take: Vec<(usize, (usize, usize))> = introns(a, b).filter(|&(_, la, (s, e))| la + SHORT <= e - s).map(|(i, _, r)| (i, r)).collect();
-    if take.is_empty() {
+    let (a0, a1) = (a.exons.first()?, a.exons.last()?);
+    let (b0, b1) = (b.exons.first()?, b.exons.last()?);
+    let head = a0.1 < FLANK && b0.1 >= FLANK && a0.0 == b0.0;
+    let tail = a.seq.len() - a1.2 < FLANK && b.seq.len() - b1.2 >= FLANK && a1.0 == b1.0;
+    if take.is_empty() && !head && !tail {
         return None;
     }
     let mut seq = vec![];
     let mut exons = vec![];
     let mut pos = 0;
+    if head {
+        seq.extend_from_slice(&b.seq[..b0.1]);
+        pos = a0.1;
+    }
     for (i, &(num, st, en)) in a.exons.iter().enumerate() {
         seq.extend_from_slice(&a.seq[pos..st]);
         let s = seq.len();
@@ -97,7 +111,11 @@ fn completed(a: &Gseq, b: &Gseq) -> Option<Gseq> {
             pos = a.exons[i + 1].1;
         }
     }
-    seq.extend_from_slice(&a.seq[pos..]);
+    if tail {
+        seq.extend_from_slice(&b.seq[b1.2..]);
+    } else {
+        seq.extend_from_slice(&a.seq[pos..]);
+    }
     Some(Gseq { seq, exons })
 }
 
@@ -278,7 +296,14 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
             for v in med.values_mut() {
                 v.sort();
             }
-            let whole: Vec<bool> = gs.iter().map(|g| g.exons.windows(2).all(|w| { let v = &med[&(w[0].0, w[1].0)]; w[1].1 - w[0].2 + SHORT > v[v.len() / 2] })).collect();
+            let whole: Vec<bool> = gs
+                .iter()
+                .map(|g| {
+                    g.exons.windows(2).all(|w| { let v = &med[&(w[0].0, w[1].0)]; w[1].1 - w[0].2 + SHORT > v[v.len() / 2] })
+                        && g.exons.first().map_or(false, |e| e.1 >= FLANK)
+                        && g.exons.last().map_or(false, |e| g.seq.len() - e.2 >= FLANK)
+                })
+                .collect();
             (0..pool.len())
                 .map(|i| {
                     if whole[i] {
