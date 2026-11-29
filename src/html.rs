@@ -20,6 +20,8 @@ const ORDER: [&str; 16] = [
 ];
 /// framework genes: present on (nearly) every haplotype
 const FRAME: [&str; 4] = ["KIR3DL3", "KIR3DP1", "KIR2DL4", "KIR3DL2"];
+/// the first of two neighbours in ORDER that are two forms of one locus
+const LOCUS_FIRST: [&str; 3] = ["KIR2DL2", "KIR3DL1", "KIR2DS3"];
 
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
@@ -117,10 +119,10 @@ svg .dot.ok{fill:var(--okdot)}svg .dot.bad{fill:var(--warn)}svg .dot.zero{fill:v
 svg .vl{font-size:11px;fill:var(--mut);font-weight:500}svg .vl.bad{fill:var(--warn)}
 svg .gb{stroke-width:1.4}svg .gb.a{fill:color-mix(in srgb,var(--f4) 16%,var(--surface));stroke:var(--f4)}svg .gb.b{fill:color-mix(in srgb,var(--acc) 18%,var(--surface));stroke:var(--acc)}svg .gb.no{fill:none;stroke:var(--line);stroke-dasharray:4 3}
 svg .gt{font-size:11px;font-weight:500;fill:var(--fg)}svg .gt.no{fill:var(--soft-fg);font-weight:400}svg .gc{font-size:11px;fill:var(--mut)}svg .gc.bad{fill:var(--warn);font-weight:500}
-svg .sep{stroke:var(--soft-fg);stroke-dasharray:2 3}svg .fw{stroke:var(--fg);stroke-width:2}
+svg .sep{stroke:var(--soft-fg);stroke-dasharray:2 3}svg .fw{stroke:var(--fg);stroke-width:2}svg .lc{fill:none;stroke:var(--soft-fg);stroke-width:1.2}
 svg .rb.r-gene{fill:var(--soft-fg)}svg .rb.r-3{fill:var(--f1)}svg .rb.r-5{fill:var(--f2)}svg .rb.r-7{fill:var(--f3)}
 .keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11px;color:var(--soft-fg);margin:6px 0 4px}.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1.4px solid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.keys i.a{background:color-mix(in srgb,var(--f4) 16%,var(--surface));border-color:var(--f4)}.keys i.b{background:color-mix(in srgb,var(--acc) 18%,var(--surface));border-color:var(--acc)}.keys i.no{border-color:var(--line);border-style:dashed}.keys i.fw{border:0;border-top:2px solid var(--fg);border-radius:0;height:6px}
+.keys i.a{background:color-mix(in srgb,var(--f4) 16%,var(--surface));border-color:var(--f4)}.keys i.b{background:color-mix(in srgb,var(--acc) 18%,var(--surface));border-color:var(--acc)}.keys i.no{border-color:var(--line);border-style:dashed}.keys i.lc{border:1.2px solid var(--soft-fg);border-bottom:0;border-radius:0;height:6px;width:16px;vertical-align:2px}.keys i.fw{border:0;border-top:2px solid var(--fg);border-radius:0;height:6px}
 .keys i.ok{background:var(--okdot);border-color:var(--okdot);border-radius:50%}.keys i.bad{background:var(--warn);border-color:var(--warn);border-radius:50%}.keys i.band{background:var(--soft);border-color:var(--line)}
 .prose{padding:8px 20px}.prose p,.prose li{margin:10px 0;color:var(--mut);font-size:13px;line-height:1.65}.prose ul{padding-left:18px}
 .tip{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--soft-fg) 70%,transparent);text-underline-offset:3px;text-decoration-thickness:1px;outline:none}.tip:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:3px}
@@ -277,6 +279,10 @@ fn gene_map(rep: &Value, de: bool) -> String {
         if i == 8 {
             s.push_str(&format!("<line class=\"sep\" x1=\"{:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", x - 3.0, y0 - 10.0, x - 3.0, y0 + bh + 34.0));
         }
+        // the two forms of one locus share a bracket above their boxes
+        if LOCUS_FIRST.contains(g) {
+            s.push_str(&format!("<path class=\"lc\" d=\"M{:.1} {} v-5 H{:.1} v5\"/>", x + 6.0, y0 - 3.0, x + step + bw - 6.0));
+        }
         if FRAME.contains(g) {
             s.push_str(&format!("<line class=\"fw\" x1=\"{x:.1}\" y1=\"{}\" x2=\"{:.1}\" y2=\"{}\"/>", y0 - 6.0, x + bw, y0 - 6.0));
         }
@@ -423,7 +429,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         (tip(t("Software", "Software"), &format!("kir-wgs {} · commit {}", val(&rep["version"]), val(&h["commit"]))), format!("kir-wgs {}", esc(&val(&rep["version"])))),
         (tip(t("Datenbank", "Database"), t("IPD-KIR: die Referenz aller benannten KIR-Allele.", "IPD-KIR: the reference of all named KIR alleles.")), format!("IPD-KIR {}", esc(&val(&rep["ipd_kir"])))),
         (
-            tip(t("Tiefe der Flanken", "Flank depth"), t("Median der Tiefe genspezifischer 31-mere in den zwei Flanken der KIR-Region; sie gilt als zwei Kopien.", "Median depth of gene-specific 31-mers in the two flanks of the KIR region; it counts as two copies.")),
+            tip(t("Tiefe der Flanken", "Flank depth"), t("Median der Zählungen der 31-mere aus den zwei Flanken der KIR-Region (Tiefe der 31-mere, nicht der Basen); sie gilt als zwei Kopien.", "Median of the counts of the 31-mers from the two flanks of the KIR region (depth of 31-mers, not of bases); it counts as two copies.")),
             format!("{}", esc(&val(&rep["flank_depth"]))),
         ),
         (
@@ -464,7 +470,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         ),
     ));
     o.push_str(&card(false, format!("{protein} / {}", copies.len()), tip(t("Genkopien bis zum Protein gesichert", "gene copies certain to the protein"), t("Genkopien, deren erste drei Stellen (das Protein) die Reads sicher stützen, von allen Genkopien.", "Gene copies whose first three digits (the protein) the reads support for certain, of all gene copies."))));
-    o.push_str(&card(!unsure.is_empty(), unsure.len().to_string(), tip(t("Gene mit unsicherer Kopienzahl", "genes with uncertain copy number"), t("Kopienverhältnis mehr als 0,3 von einer ganzen Zahl entfernt.", "Copy ratio more than 0.3 away from a whole number."))));
+    o.push_str(&card(!unsure.is_empty(), unsure.len().to_string(), tip(t("Gene mit unsicherer Kopienzahl", "genes with uncertain copy number"), t("Kopienverhältnis 0,3 oder mehr von einer ganzen Zahl entfernt.", "Copy ratio 0.3 or more away from a whole number."))));
     o.push_str("</div>\n");
     o.push_str(&format!(
         "<div class=\"kv\">{}: <b>{}</b> · {}: <b>{}</b> · {}: <b>{}</b></div>\n",
@@ -482,14 +488,15 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     // gene map
     o.push_str(&format!("<h2>{}</h2>\n<div class=\"panel fig\">{}", t("Gen-Karte", "Gene map"), gene_map(rep, de)));
     o.push_str(&format!(
-        "<div class=\"keys\"><span><i class=\"a\"></i>{}</span><span><i class=\"b\"></i>{}</span><span><i class=\"no\"></i>{}</span><span><i class=\"fw\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
-        t("Gen der A-Haplotypen", "gene of A haplotypes"),
+        "<div class=\"keys\"><span><i class=\"a\"></i>{}</span><span><i class=\"b\"></i>{}</span><span><i class=\"no\"></i>{}</span><span><i class=\"fw\"></i>{}</span><span><i class=\"lc\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
+        t("auch auf A-Haplotypen", "also on A haplotypes"),
         t("nur auf B-Haplotypen", "only on B haplotypes"),
         t("nicht vorhanden", "absent"),
         t("Rahmengen", "framework gene"),
+        t("ein Genort, zwei Formen", "one locus, two forms"),
         t(
-            "Übliche Reihenfolge der Gene auf Chromosom 19q13.4; unter jedem Gen die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. Die Lage einzelner Gene (z. B. KIR2DL5, KIR2DS3/5) kann je Haplotyp wechseln; die Reihenfolge wird aus kurzen Reads nicht bestimmt.",
-            "Usual order of the genes on chromosome 19q13.4; below each gene the copy number of this sample, “?” when the copy number is uncertain. Some genes (e.g. KIR2DL5, KIR2DS3/5) can lie elsewhere on some haplotypes; short reads do not determine the order."
+            "Übliche Reihenfolge der Gene auf Chromosom 19q13.4; unter jedem Gen die Kopienzahl dieser Probe, „?“ bei unsicherer Kopienzahl. KIR2DL2 und KIR2DL3, KIR3DL1 und KIR3DS1 sowie KIR2DS3 und KIR2DS5 sind je zwei Formen eines Genorts: ein Chromosom trägt dort nur eine von beiden. KIR2DL5 und KIR2DS3/KIR2DS5 kommen in der zentromerischen und in der telomerischen Hälfte vor; die Karte zeigt sie nur einmal. Welche Kopie wo und auf welchem Chromosom liegt, wird aus kurzen Reads nicht bestimmt.",
+            "Usual order of the genes on chromosome 19q13.4; below each gene the copy number of this sample, “?” when the copy number is uncertain. KIR2DL2 and KIR2DL3, KIR3DL1 and KIR3DS1, and KIR2DS3 and KIR2DS5 are two forms of one locus each: a chromosome carries only one of the two there. KIR2DL5 and KIR2DS3/KIR2DS5 occur in the centromeric and in the telomeric half; the map shows them once. Short reads do not determine which copy lies where and on which chromosome."
         )
     ));
 
