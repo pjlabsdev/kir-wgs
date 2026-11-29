@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kir-wgs Ablauf</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* PJ Labs: IBM Plex Mono 400/500, Gold als einziger Akzent, hell und dunkel.
+   Das Schema steht als Daten (Boxen, Pfeile von Box zu Box) im Element #schema-data; das Skript
+   zeichnet es, und tests/ablauf.rs prüft dieselben Daten: jeder Pfeil beginnt und endet an einer
+   Boxkante, kein Pfeil schneidet eine andere Box, jede Box außer den Eingängen hat einen Pfeil
+   hinein, jeder Text passt in seine Box, jede Zahl stimmt mit validation/results überein. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e0e0e);--ink:light-dark(#141414,#ececec);--mut:light-dark(#5f5f5f,#a3a3a3);--line:light-dark(#d6d6d6,#333);--box:light-dark(#f6f6f4,#171717);--acc:light-dark(#a88600,#d7af00);--accbg:light-dark(#fbf4d9,#2a2408)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "IBM Plex Mono",ui-monospace,Menlo,monospace;font-weight:400}
+b,strong,h1,h2,h3,th{font-weight:500}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1320px;margin:0 auto}
+h1{font-size:clamp(26px,3.4vw,40px);line-height:1.1;margin:0 0 10px}
+h2{font-size:21px;line-height:1.25;margin:44px 0 12px}
+p{max-width:84ch;margin:0 0 12px}
+.lead{color:var(--mut)}
+.wide{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+.wide svg{min-width:900px;display:block;width:100%;height:auto}
+figcaption{color:var(--mut);font-size:13px;margin-top:10px;max-width:96ch}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mut)}td.n{text-align:right;white-space:nowrap}
+code{font-family:inherit;background:var(--box);padding:1px 5px;border-radius:3px;overflow-wrap:anywhere}
+.note{border-left:3px solid var(--acc);background:var(--accbg);padding:10px 14px;margin:18px 0;max-width:96ch}
+nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-top:18px}nav a{color:var(--acc);text-decoration:none}
+svg text{font-family:"IBM Plex Mono",ui-monospace,monospace;fill:currentColor}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>kir-wgs: von der IPD-KIR-Datenbank bis zur Kopienzahl und den Allelen jedes KIR-Gens</h1>
+<p class="lead">Was das Programm im Einzelnen tut. Die Einrichtung läuft einmal, beim ersten Start; danach geht jede Probe denselben Weg: Lesen, Zählen, Kopienzahl, Allele mit ihrer Sicherheit, Schreiben. Alles läuft in einem einzigen Rust-Programm, ohne weitere Werkzeuge.</p>
+<nav><a href="#schema">Gesamtschema</a><a href="#einrichtung">Einrichtung</a><a href="#lauf">Lauf je Probe</a><a href="#kopien">Kopienzahl</a><a href="#allele">Allele</a><a href="#ausgabe">Ausgabe</a><a href="#stand">Stand</a></nav>
+
+<figure id="schema">
+<div class="wide"><svg id="svg" viewBox="0 0 1260 680" role="img" aria-label="Ablaufschema von kir-wgs: Einrichtung der Datenbank aus IPD-KIR, danach je Probe Lesen, Zählen, Kopienzahl, Allele und Schreiben der Ergebnisdateien"></svg></div>
+<figcaption>Abbildung 1. Oben die einmalige Einrichtung, in der Mitte der Weg jeder Probe, unten das Laufprotokoll, in das jeder Schritt schreibt. Gold: die Datenbank und die beiden Rechenkerne. Vor dem Lesen prüft das Programm alle Pfade, den Index und den Ausgabeordner; ein Fehler endet sofort mit seinem Fehlercode (KW-E…).</figcaption>
+</figure>
+
+<script type="application/json" id="schema-data">
+{
+ "lanes": [
+  {"y": 22, "label": "EINMAL: EINRICHTUNG", "label_en": "ONCE: SET-UP"},
+  {"y": 232, "label": "JE PROBE: LAUF", "label_en": "PER SAMPLE: RUN"},
+  {"y": 560, "label": "PROTOKOLL", "label_en": "RUN LOG"}
+ ],
+ "boxes": [
+  {"id": "dat", "x": 20, "y": 44, "w": 170, "h": 60, "kind": "in", "title": "kir.dat", "lines": ["IPD-KIR 2.15.0"], "title_en": "kir.dat", "lines_en": ["IPD-KIR 2.15.0"]},
+  {"id": "flank", "x": 20, "y": 130, "w": 170, "h": 60, "kind": "in", "title": "Flanken", "lines": ["GRCh38, im Programm"], "title_en": "Flanks", "lines_en": ["GRCh38, in the program"]},
+  {"id": "build", "x": 230, "y": 44, "w": 220, "h": 146, "kind": "step", "title": "kir-wgs build-db", "lines": ["Allele, Exons lesen", "fehlende Introns und", "Flanken vom nächsten", "vollständigen Allel", "Kopienzahl-31-mere je Gen"], "title_en": "kir-wgs build-db", "lines_en": ["read alleles, exons", "missing introns and", "flanks of the nearest", "complete allele", "copy-number 31-mers"]},
+  {"id": "db", "x": 490, "y": 110, "w": 460, "h": 80, "kind": "data", "title": "ref/kirdb/kirdb.json.gz", "lines": ["2285 Allele, 16 Kopienzahl-Gruppen,", "genspezifische 31-mere, Flanken-31-mere"], "title_en": "ref/kirdb/kirdb.json.gz", "lines_en": ["2285 alleles, 16 copy-number groups,", "gene-specific and flank 31-mers"]},
+  {"id": "fq", "x": 20, "y": 256, "w": 140, "h": 70, "kind": "in", "title": "FASTQ", "lines": ["R1 und R2,", "gzip oder roh"], "title_en": "FASTQ", "lines_en": ["R1 and R2,", "gzip or plain"]},
+  {"id": "bam", "x": 20, "y": 400, "w": 140, "h": 80, "kind": "in", "title": "BAM / CRAM", "lines": ["mit Index;", "CRAM: + Referenz"], "title_en": "BAM / CRAM", "lines_en": ["with index;", "CRAM: + reference"]},
+  {"id": "rfq", "x": 185, "y": 256, "w": 160, "h": 70, "kind": "step", "title": "Lesen FASTQ", "lines": ["alle Paare,", "Namen gleich?"], "title_en": "Read FASTQ", "lines_en": ["all pairs,", "names equal?"]},
+  {"id": "rbam", "x": 185, "y": 400, "w": 160, "h": 80, "kind": "step", "title": "Lesen BAM/CRAM", "lines": ["chr19 54,4-55,1 Mb,", "chr19-ALT, unmapped"], "title_en": "Read BAM/CRAM", "lines_en": ["chr19 54.4-55.1 Mb,", "chr19 ALT, unmapped"]},
+  {"id": "col", "x": 370, "y": 256, "w": 160, "h": 224, "kind": "step", "title": "Sammeln", "lines": ["je Paar:", "Kopienzahl- und", "Flanken-31-mere", "zählen;", "Paar behalten, wenn", "ein Mate >= 20", "31-mere mit einem", "KIR-Allel teilt"], "title_en": "Collect", "lines_en": ["per pair:", "count copy-number", "and flank", "31-mers;", "keep the pair if", "one mate shares", "20 31-mers with", "a KIR allele"]},
+  {"id": "cn", "x": 555, "y": 290, "w": 160, "h": 156, "kind": "core", "title": "Kopienzahl", "lines": ["je Gen:", "2 x Median Gen-", "31-mere / Median", "Flanken, gerundet;", "unsicher, wenn", "> 0,3 daneben"], "title_en": "Copy number", "lines_en": ["per gene:", "2 x median gene", "31-mers / median", "flank, rounded;", "uncertain if", "> 0.3 away"]},
+  {"id": "al", "x": 740, "y": 256, "w": 160, "h": 224, "kind": "core", "title": "Allele", "lines": ["Vertreter je Gruppe", "Editdistanz je Paar", "und Allel, Misch-", "modell über alle", "Kopien, Paarsuche,", "Rand 7: gemeinsamer", "Anfang; Prüfung auf", "neue Stellen"], "title_en": "Alleles", "lines_en": ["representative per", "3-digit group, edit", "distance per pair", "and allele, mixture", "model, pair search,", "margin 7: common", "prefix; check for", "new coding sites"]},
+  {"id": "wr", "x": 925, "y": 256, "w": 120, "h": 224, "kind": "step", "title": "Schreiben", "lines": ["4 Dateien"], "title_en": "Write", "lines_en": ["4 files"]},
+  {"id": "o1", "x": 1070, "y": 256, "w": 170, "h": 50, "kind": "out", "title": "PREFIX.tsv, .json", "lines": [], "title_en": "PREFIX.tsv, .json", "lines_en": []},
+  {"id": "o3", "x": 1070, "y": 336, "w": 170, "h": 50, "kind": "out", "title": ".report.json", "lines": [], "title_en": ".report.json", "lines_en": []},
+  {"id": "o4", "x": 1070, "y": 416, "w": 170, "h": 50, "kind": "out", "title": ".html (DE/EN)", "lines": [], "title_en": ".html (DE/EN)", "lines_en": []},
+  {"id": "log", "x": 370, "y": 584, "w": 870, "h": 60, "kind": "out", "title": "PREFIX.log.jsonl und .log.txt", "lines": ["Kopf, jeder Schritt mit Zählungen, jede Entscheidung mit Grund und Wert, Fehlercodes"], "title_en": "PREFIX.log.jsonl and .log.txt", "lines_en": ["header, every step with counts, every decision with reason and value, error codes"]}
+ ],
+ "arrows": [
+  {"from": "dat", "to": "build", "route": "h"},
+  {"from": "flank", "to": "build", "route": "h"},
+  {"from": "build", "to": "db", "route": "h"},
+  {"from": "db", "to": "col", "route": "v"},
+  {"from": "db", "to": "cn", "route": "v"},
+  {"from": "db", "to": "al", "route": "v"},
+  {"from": "fq", "to": "rfq", "route": "h"},
+  {"from": "bam", "to": "rbam", "route": "h"},
+  {"from": "rfq", "to": "col", "route": "h"},
+  {"from": "rbam", "to": "col", "route": "h"},
+  {"from": "col", "to": "cn", "route": "h"},
+  {"from": "cn", "to": "al", "route": "h"},
+  {"from": "al", "to": "wr", "route": "h"},
+  {"from": "wr", "to": "o1", "route": "h"},
+  {"from": "wr", "to": "o3", "route": "h"},
+  {"from": "wr", "to": "o4", "route": "h"},
+  {"from": "col", "to": "log", "route": "v"},
+  {"from": "cn", "to": "log", "route": "v"},
+  {"from": "al", "to": "log", "route": "v"},
+  {"from": "wr", "to": "log", "route": "v"}
+ ]
+}
+</script>
+<script>
+// zeichnet #schema-data; dieselben Regeln wie tests/ablauf.rs (route h: waagrecht in der Mitte der
+// gemeinsamen Höhe, route v: senkrecht in der Mitte der gemeinsamen Breite)
+(function(){
+const d=JSON.parse(document.getElementById('schema-data').textContent),s=document.getElementById('svg'),N='http://www.w3.org/2000/svg';
+const el=(t,a,p)=>{const e=document.createElementNS(N,t);for(const k in a)e.setAttribute(k,a[k]);(p||s).appendChild(e);return e};
+const defs=el('defs',{});const m=el('marker',{id:'ar',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0 0L10 5L0 10z',fill:'currentColor'},m);
+for(const l of d.lanes){const t=el('text',{x:20,y:l.y,'font-size':13,'font-weight':500,style:'fill:var(--acc)'});t.textContent=l.label;el('line',{x1:20,y1:l.y+8,x2:1240,y2:l.y+8,stroke:'currentColor','stroke-opacity':.25})}
+const B={};for(const b of d.boxes){B[b.id]=b;const gold=b.kind==='data'||b.kind==='core';
+el('rect',{x:b.x,y:b.y,width:b.w,height:b.h,rx:5,fill:'none',stroke:gold?'var(--acc)':'currentColor','stroke-width':gold?2:1.2,'stroke-dasharray':b.kind==='out'?'4 3':''}).style.stroke=gold?'var(--acc)':'';
+const t=el('text',{x:b.x+10,y:b.y+22,'font-size':13,'font-weight':500});t.textContent=b.title;
+b.lines.forEach((ln,i)=>{const u=el('text',{x:b.x+10,y:b.y+40+i*17,'font-size':11.5,opacity:.75});u.textContent=ln})}
+for(const a of d.arrows){const A=B[a.from],C=B[a.to];let x1,y1,x2,y2;
+if(a.route==='h'){const y=(Math.max(A.y,C.y)+Math.min(A.y+A.h,C.y+C.h))/2;y1=y2=y;if(C.x>=A.x+A.w){x1=A.x+A.w;x2=C.x}else{x1=A.x;x2=C.x+C.w}}
+else{const x=(Math.max(A.x,C.x)+Math.min(A.x+A.w,C.x+C.w))/2;x1=x2=x;if(C.y>=A.y+A.h){y1=A.y+A.h;y2=C.y}else{y1=A.y;y2=C.y+C.h}}
+el('line',{x1,y1,x2,y2,stroke:'currentColor','stroke-width':1.2,'marker-end':'url(#ar)'})}
+})();
+</script>
+
+<h2 id="einrichtung">Einrichtung, einmal beim ersten Start</h2>
+<p>Die Startdatei lädt <code>kir.dat</code> der IPD-KIR-Version 2.15.0 (EMBL-Format, 2304 Einträge, 17 Gene) und ruft <code>kir-wgs build-db</code> auf. Die IPD-KIR-Daten stehen unter CC BY-ND und werden deshalb nie mitgeliefert, sondern beim Nutzer gebaut.</p>
+<table>
+<tr><th>Schritt</th><th>Was geschieht</th></tr>
+<tr><td>Allele lesen</td><td>Name (7 Stellen: 3 Protein, 2 kodierende Sequenz, 2 Rest), Gen, Sequenz, Exons, kodierende Sequenz. Einträge ohne kodierende Sequenz fallen weg: 2285 bleiben.</td></tr>
+<tr><td>Introns ergänzen</td><td>Ein Allel, von dem nur die kodierende Sequenz bekannt ist, bekommt die Introns des genomischen Allels desselben Gens mit der nächsten kodierenden Sequenz. Die so übernommenen Exons sind als aufgefüllt markiert und zählen in der Exon-Sicht mit, damit ein unvollständiges Allel nicht durch fehlende Exons gewinnt. Fehlen einem genomischen Eintrag Introns oder Flanken, die andere Allele des Gens haben, bekommt er sie vom nächsten vollständigen Allel (<code>KIR_FILL_INTRONS</code>), damit alle Allele eines Gens über dieselbe Sequenz verglichen werden.</td></tr>
+<tr><td>Kopienzahl-31-mere</td><td>Je Gruppe die 31-mere, die in mindestens 90 % der genomischen Allele des Gens vorkommen, im Genkörper liegen und in keiner anderen Gruppe und keiner Flanke. KIR2DL5A und KIR2DL5B bilden eine Gruppe (KIR2DL5): 16 Gruppen.</td></tr>
+<tr><td>Flanken</td><td>Zwei Stücke von GRCh38 außerhalb der KIR-Gene (chr19:54.696.001-54.720.000 und 54.872.001-54.895.000), im Programm enthalten; ihre einmaligen 31-mere geben die Tiefe von zwei Kopien.</td></tr>
+</table>
+
+<h2 id="lauf">Lauf je Probe</h2>
+<table>
+<tr><th>Schritt im Protokoll</th><th>Was geschieht</th></tr>
+<tr><td><code>load_database</code></td><td>Datenbank laden, Version und Zahl der Allele ins Protokoll.</td></tr>
+<tr><td><code>read_input</code></td><td>FASTQ: jedes Paar, die Namen von R1 und R2 müssen übereinstimmen. BAM/CRAM: über den Index nur das KIR-Fenster von chr19 (GRCh38 54.400.000-55.100.000, GRCh37 54.911.500-55.611.500), alle chr19-ALT-Contigs und alle unplatzierten Reads; Sekundär- und Supplementär-Einträge fallen weg, Mates werden über den Namen gepaart. Beide Wege geben dieselben Paare und dasselbe Ergebnis (geprüft byte-gleich an HG00126).</td></tr>
+<tr><td>Sammeln</td><td>Für jedes Paar die Kopienzahl- und Flanken-31-mere zählen. Behalten wird ein Paar, wenn ein Mate mindestens 20 31-mere mit einem KIR-Allel teilt (<code>KIR_RECRUIT_MIN</code>); ein einziges gemeinsames 31-mer würde auch Reads aus Alu- und L1-Wiederholungen des ganzen Genoms behalten.</td></tr>
+<tr><td><code>copy_number</code></td><td>Siehe unten.</td></tr>
+<tr><td><code>typing</code></td><td>Siehe unten.</td></tr>
+<tr><td><code>write_results</code></td><td>PREFIX.tsv, PREFIX.json, PREFIX.report.json, PREFIX.html.</td></tr>
+</table>
+
+<h2 id="kopien">Kopienzahl</h2>
+<p>Für jede Gruppe: Verhältnis = 2 × Median der Tiefe ihrer genspezifischen 31-mere / Median der Tiefe der Flanken-31-mere; die Kopienzahl ist das gerundete Verhältnis. Liegt das Verhältnis mehr als 0,3 neben einer ganzen Zahl, ist die Kopienzahl als unsicher markiert. Ohne Reads in den Flanken (Median unter 2) endet der Lauf mit KW-E018.</p>
+
+<h2 id="allele">Allele</h2>
+<table>
+<tr><th>Stufe</th><th>Was geschieht</th></tr>
+<tr><td>Vertreter</td><td>Ein Allel je 3-stelliger Gruppe; alle behaltenen Paare gegen alle Vertreter. Gruppen, die Reads am besten erklären, kommen weiter.</td></tr>
+<tr><td>Matrizen</td><td>Je Paar und Allel der vorhandenen Gene die Editdistanz beider Mates, halbglobal (Myers-Bitvektor). Zwei Sichten: ganzes Allel, und nur Exons (Introns maskiert); ein Edit in einem Intron zählt 0,03, im Exon 1.</td></tr>
+<tr><td>Mischmodell</td><td>Ein Paar stammt von einer der Kopien aller Gene; Gewicht exp(−4,6 × Kosten) geteilt durch die Allellänge, dazu ein Hintergrund von 1 Edit (Reads von anderswo entscheiden so nicht zwischen Allelen). Start gierig, dann eine Kopie nach der anderen verbessern, für zwei Kopien eines Gens die besten Paare gemeinsam (40 beste Einzelersatz-Allele).</td></tr>
+<tr><td>Sicherheit</td><td>Allele, deren Anpassung weniger als 7 Log-Likelihood-Einheiten schlechter ist, sind nicht ausgeschlossen, ebenso die Allele anderer Paare innerhalb dieses Randes; gemessen nur an Exon-Edits, denn die Introns von Allelen, die nur als kodierende Sequenz bekannt sind, stammen vom Nachbarallel. Ein zweiter Durchgang mit Intron-Gewicht 0,125 muss zum selben Allel kommen, sonst zählt auch dessen Allel als nicht ausgeschlossen. Der gesicherte Name ist der längste gemeinsame Anfang: 7 Stellen, 5 (kodierende Sequenz), 3 (Protein) oder nur das Gen.</td></tr>
+<tr><td>Neue Stellen</td><td>Alle Paare werden noch einmal nur gegen die gewählten Allele ausgerichtet. Trägt an einer kodierenden Stelle mindestens ein Viertel der Reads eines Allels eine andere Base (mindestens 4 von mindestens 8 Reads mit höchstens 3 Abweichungen), gilt die Kopie als neues Allel: gesichert auf 3 Stellen, wenn die Aminosäure gleich bleibt, sonst nur das Gen (<code>KIR_NOVEL</code>). Paare, die fast so gut zu einem anderen gewählten Gen passen, zählen nicht; eine Base, die ein anderes gewähltes Allel desselben Gens dort hat, auch nicht. Paare, die zu Allelen zweier Gene gleich gut passen, zählen dort, wo der Read von allen an derselben Stelle abweicht; die Stelle gehört dem Gen, dessen eigene Reads sie tragen.</td></tr>
+<tr><td>Eigene Basen</td><td>Ein gewähltes Allel ist nur als Gen gesichert, wenn an mindestens zwei kodierenden Stellen, an denen es sich von allen anderen gewählten Allelen seines Gens unterscheidet, kein Read nur zu ihm passt (<code>KIR_NOVEL_SUPPORT</code>).</td></tr>
+<tr><td>Unvollständige Einträge</td><td>Ein Allel, dessen Eintrag nicht alle Exons enthält, ist nur als Gen gesichert (<code>KIR_PARTIAL_CERT</code>).</td></tr>
+</table>
+
+<h2 id="ausgabe">Ausgabe</h2>
+<table>
+<tr><th>Datei</th><th>Inhalt</th></tr>
+<tr><td><code>PREFIX.tsv</code></td><td>eine Zeile je Genkopie, eine je Gen ohne Kopien: Gruppe, Kopien, Verhältnis, Kopienzahl sicher, Gen, Allel, gesicherter Name, Auflösung, gleich gute Allele</td></tr>
+<tr><td><code>PREFIX.json</code></td><td>dasselbe als JSON (Schema genome.kir.v1), dazu die nicht ausgeschlossenen Allele und die neuen kodierenden Stellen je Kopie</td></tr>
+<tr><td><code>PREFIX.report.json</code></td><td>Berichtsteil für Genome (genome.report.v1), Deutsch und Englisch</td></tr>
+<tr><td><code>PREFIX.html</code></td><td>Ergebnisseite, umschaltbar Deutsch/Englisch, druckbar mit Seitenzahlen</td></tr>
+<tr><td><code>PREFIX.log.jsonl</code>, <code>.log.txt</code></td><td>Laufprotokoll genome.log.v1</td></tr>
+</table>
+
+<h2 id="stand">Stand der Validierung</h2>
+<p>Auf <span data-v="dev/eval.tsv:#:samples">78</span> Entwicklungsproben mit assemblierten Haplotypen (HPRC) stimmt die Kopienzahl bei <span data-v="dev/eval.tsv:all:cn_ok">1235</span> von <span data-v="dev/eval.tsv:all:cn_n">1248</span> Genen. Von den verschiedenen 3-stelligen Allelen findet kir-wgs <span data-v="dev/eval.tsv:kir-wgs:distinct3_found">1209</span> von <span data-v="dev/eval.tsv:kir-wgs:distinct3_truth">1278</span> mit <span data-v="dev/eval.tsv:kir-wgs:distinct3_extra">76</span> falschen, T1K 1.0.10 <span data-v="dev/eval.tsv:T1K:distinct3_found">1179</span> mit <span data-v="dev/eval.tsv:T1K:distinct3_extra">128</span> falschen.</p>
+<div class="note">Alle Zahlen dieser Seite stammen aus <code>validation/results</code>, geschrieben von <code>kir-wgs-validate eval</code>; ein Test vergleicht sie.</div>
+</div>
+</body>
+</html>

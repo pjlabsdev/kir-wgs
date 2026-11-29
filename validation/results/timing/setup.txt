@@ -1,0 +1,1 @@
+4 threads each, Linux VM with 4 vCPU (Intel Xeon 2.1 GHz), FASTQ of the reads of the KIR region from the 1000 Genomes alignments, no other load

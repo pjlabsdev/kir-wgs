@@ -2,12 +2,12 @@ target/
 *.fq.gz
 *.bam
 *.cram
-hladb.json.gz
+kirdb.bin
 panel.fa
 panel.fa.mask.bed
-hla.dat
+kir.dat
 __pycache__/
 *.pyc
-start/hla-wgs
-start/hla-wgs.exe
+start/kir-wgs
+start/kir-wgs.exe
 start/ref/

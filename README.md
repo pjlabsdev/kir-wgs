@@ -1,8 +1,79 @@
 # kir-wgs
 
-KIR typing from whole-genome sequencing reads: copy number of every KIR gene and the alleles of
-every copy, with a statement of what is certain. A single Rust program with its own aligner and no
-external tool at run time. The reference is built locally from the IPD-KIR release (CC BY-ND, not
-shipped).
+KIR typing from whole-genome sequencing reads: the copy number of every KIR gene and the alleles of
+every copy, each with a statement of what is certain. A single Rust program, no external tool at
+run time. The database is built on your computer from the IPD-KIR release (CC BY-ND, never
+shipped). Research use only.
 
-Work in progress. Research use only.
+- **Input:** paired FASTQ, or an indexed BAM/CRAM (only the KIR region of chromosome 19, its ALT
+  contigs and the unmapped reads are read). Both give the same result.
+- **Copy number** of the 16 KIR genes (KIR2DL5A and KIR2DL5B together) from gene-specific 31-mers
+  against two flanks of the KIR region.
+- **Alleles** of every copy from a mixture model over all copies of all genes, with the certain
+  part of each name: 7 digits, 5 (coding sequence), 3 (protein) or only the gene.
+- **Output:** `PREFIX.tsv`, `PREFIX.json` (`genome.kir.v1`), a result page `PREFIX.html` in German
+  and English, the report part `PREFIX.report.json` for Genome, and a run log with every decision
+  and stable error codes.
+
+## Validation
+
+Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC) and, for
+the unseen set, of the Human Genome Structural Variation Consortium (HGSVC3); reads: 30x Illumina
+genomes of the same samples from the 1000 Genomes Project. Numbers from `kir-wgs-validate eval`
+([validation](validation/README.md), `validation/results/dev`, `validation/results/check` and
+`validation/results/unseen`). The development set set the parameters; the check set decided
+every change as well, so neither is unseen. A certain statement counts as wrong also when the
+protein of the copy is not in IPD-KIR.
+
+| 78 development samples | kir-wgs | T1K 1.0.10 |
+|---|---|---|
+| copy number right | 1235 / 1248 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 1357 / 1409 | (not reported) |
+| certain at 3 digits but wrong | 13 / 1091 | (not reported) |
+| distinct 3-digit alleles found | 1209 / 1278 | 1179 / 1278 |
+| distinct 3-digit alleles wrong (extra) | 76 | 128 |
+
+| 145 check samples | kir-wgs | T1K 1.0.10 |
+|---|---|---|
+| copy number right | 2288 / 2320 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 2597 / 2684 | (not reported) |
+| certain at 3 digits but wrong | 11 / 2150 | (not reported) |
+| distinct 3-digit alleles found | 2288 / 2393 | 2240 / 2393 |
+| distinct 3-digit alleles wrong (extra) | 108 | 194 |
+
+The unseen set was measured once with the frozen version (`validation/results/unseen`); nothing
+was changed afterwards.
+
+| 57 unseen samples | kir-wgs | T1K 1.0.10 |
+|---|---|---|
+| copy number right | 901 / 912 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 983 / 1035 | (not reported) |
+| certain at 3 digits but wrong | 11 / 771 | (not reported) |
+| distinct 3-digit alleles found | 893 / 954 | 880 / 954 |
+| distinct 3-digit alleles wrong (extra) | 67 | 96 |
+
+Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
+kir-wgs 15.4 s wall, 47.1 s CPU, 465 MB; T1K 19.4 s, 65.2 s, 755 MB (`validation/results/timing`).
+
+Software report: [PDF](docs/paper/kir-wgs-report.pdf), [HTML](docs/paper/kir-wgs-report.html).
+
+## Start
+
+Download the package of your system from the releases page and start `kir-wgs-start.command`
+(macOS, Linux) or `kir-wgs-start.bat` (Windows); see the [start file](docs/manual/start-file.md).
+By hand:
+
+    kir-wgs build-db kir.dat ref/kirdb
+    kir-wgs ref/kirdb SAMPLE.cram out/SAMPLE 8 GRCh38.fa
+
+## Documentation
+
+- [How it works, step by step](docs/ablauf.html) (German; open the file in a browser)
+- [Manual](docs/manual/README.md): commands, files, switches, run log, error codes, MCP server
+- [Output formats](docs/output.md)
+- [Validation](validation/README.md) and [changes](CHANGELOG.md)
+
+## License
+
+MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
+(Robinson et al.); kir-wgs reads them, it does not distribute them.

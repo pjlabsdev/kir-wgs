@@ -1,0 +1,23 @@
+{
+  "title": "kir-wgs: KIR copy number and allele typing from whole-genome sequencing with a per-copy statement of what is certain",
+  "upload_type": "software",
+  "description": "<p>Single Rust program that determines the copy number of every KIR gene and the alleles of every copy from short-read whole-genome sequencing (FASTQ, BAM or CRAM), with no external tool or interpreter at run time. For every gene copy it reports the best allele and the part of its name that is certain (7, 5 or 3 digits, or only the gene). The database is built locally from the IPD-KIR release with <code>kir-wgs build-db</code>; no IPD-KIR sequences are distributed. Developed on haplotype-resolved assemblies of the Human Pangenome Reference Consortium and compared with T1K. On 57 genomes of the Human Genome Structural Variation Consortium never used in development, the copy number was right for 901 of 912 genes, and of 954 distinct 3-digit alleles kir-wgs found 893 with 67 extra (T1K 1.0.10: 880 with 96 extra); 11 of 771 copies reported as certain at 3 digits were wrong. Research use only.</p>",
+  "creators": [
+    {
+      "name": "Jungwirth, Peter",
+      "affiliation": "PJ Labs"
+    }
+  ],
+  "license": "mit",
+  "keywords": [
+    "KIR",
+    "killer-cell immunoglobulin-like receptor",
+    "KIR typing",
+    "copy number",
+    "whole-genome sequencing",
+    "IPD-KIR",
+    "Rust"
+  ],
+  "access_right": "open",
+  "version": "1.0.0"
+}
