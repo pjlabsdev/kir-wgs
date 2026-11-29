@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- DOI of kir-wgs on Zenodo in README, CITATION.cff, the result page and the software report.
+
 ## 1.0.0 (2026-11-29)
 
 First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.

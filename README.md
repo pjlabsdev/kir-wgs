@@ -1,5 +1,7 @@
 # kir-wgs
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24661388.svg)](https://doi.org/10.5281/zenodo.24661388)
+
 KIR typing from whole-genome sequencing reads: the copy number of every KIR gene and the alleles of
 every copy, each with a statement of what is certain. A single Rust program, no external tool at
 run time. The database is built on your computer from the IPD-KIR release (CC BY-ND, never
@@ -77,3 +79,8 @@ By hand:
 
 MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
 (Robinson et al.); kir-wgs reads them, it does not distribute them.
+
+## Citation
+
+Jungwirth P. kir-wgs: KIR copy number and allele typing from whole-genome sequencing with a per-copy
+statement of what is certain. 2026. https://doi.org/10.5281/zenodo.24661388 (all versions)
