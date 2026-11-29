@@ -3,19 +3,24 @@
 #set page(
   paper: "a4",
   margin: (top: 18mm, bottom: 20mm, left: 17mm, right: 17mm),
+  columns: 2,
   footer: context align(center, text(size: 7.5pt, fill: rgb("#56544C"))[#counter(page).display() / #counter(page).final().first()]),
 )
-#set text(font: "IBM Plex Mono", size: 8.6pt, lang: "en", fill: rgb("#141413"))
+#set columns(gutter: 7mm)
+#set text(font: "IBM Plex Mono", size: 8pt, lang: "en", fill: rgb("#141413"))
 #set par(justify: true, leading: 0.62em, spacing: 0.95em)
 #set heading(numbering: none)
 #show heading.where(level: 1): it => block(above: 1.4em, below: 0.7em, text(size: 11pt, weight: 500, it.body))
 #show heading.where(level: 2): it => block(above: 1.1em, below: 0.55em, text(size: 9.2pt, weight: 500, fill: rgb("#a88600"), it.body))
 #show strong: set text(weight: 500)
+#show raw: set text(font: "IBM Plex Mono", size: 1.25em)
+#show enum: set par(justify: false)
 #show figure.caption: it => align(left, text(size: 7.6pt, it))
 #set figure(gap: 0.7em)
 #set table(stroke: (x, y) => if y == 0 { (bottom: 0.6pt + rgb("#141413")) } else { (bottom: 0.3pt + rgb("#D8D5CC")) }, inset: (x: 4pt, y: 3pt))
 #show table: set text(size: 7.4pt)
 
+#place(top, scope: "parent", float: true, clearance: 1.2em)[
 #grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
   text(size: 11pt, weight: 500)[PJ Labs],
   text(size: 7.6pt, fill: rgb("#56544C"))[Software report · preprint \ Version «version» · «date»])
@@ -44,8 +49,9 @@
 ]
 
 #block(fill: rgb("#FBF4D9"), inset: 7pt, radius: 2pt, width: 100%)[*Research use only.* kir-wgs is not a medical device and has not been clinically validated. Its output must not be used for donor selection or any other medical decision without confirmation by an accredited laboratory.]
+]
 
-#figure(image("fig1.svg", width: 100%), caption: [*How kir-wgs works.* Once per installation, the reference is built from the IPD-KIR release. For every sample, read pairs that share 31-mers with a KIR allele are collected, the copy number of every gene is estimated from its own 31-mers against the flanks, and one mixture model over all copies assigns the alleles. Every step and every decision is written to the run log. The same picture as an interactive page: `docs/ablauf.html`.]) <fig1>
+#figure(placement: top, scope: "parent", image("fig1.svg", width: 100%), caption: [*How kir-wgs works.* Once per installation, the reference is built from the IPD-KIR release. For every sample, read pairs that share 31-mers with a KIR allele are collected, the copy number of every gene is estimated from its own 31-mers against the flanks, and one mixture model over all copies assigns the alleles. Every step and every decision is written to the run log. The same picture as an interactive page: `docs/ablauf.html`.]) <fig1>
 
 = Introduction
 The KIR genes on chromosome 19q13.4 encode receptors of natural killer cells that recognise HLA class I molecules [@parham]. The region varies between haplotypes in gene content, and individuals carry different sets of genes [@uhrberg]; haplotypes are grouped into A and B by gene content, and copy number variation adds to the diversity of B haplotypes in particular [@jiang]. Alleles are named with up to seven digits: three for the protein, two for synonymous changes in the coding sequence and two for changes outside it [@nomen]. The IPD-KIR database collects the known alleles [@ipd]. KIR genotypes have been associated with the outcome of haematopoietic cell transplantation [@cooley] and with disorders of pregnancy [@hiby].
@@ -66,14 +72,14 @@ Where the copy number was right, the calls of a gene were matched to its assembl
 
 Because T1K reports distinct alleles per gene rather than one allele per copy, both programs were also compared on the set of distinct 3-digit alleles of every gene (@fig2). Of «un_d3_truth» distinct alleles in the truth of the unseen samples, kir-wgs found «un_kw_found» («un_kw_found_pct») and reported «un_kw_extra» that are not in the truth; T1K 1.0.10, run on the same reads with an index from the same IPD-KIR release, found «un_t1k_found» («un_t1k_found_pct») with «un_t1k_extra» extra (@tab1).
 
-#figure(image("fig2.svg", width: 100%), caption: [*Comparison with T1K.* Distinct 3-digit alleles per gene in the unseen samples that are in the truth but not reported (missed), and reported but not in the truth (extra). Truth: alleles of both assembled haplotypes.]) <fig2>
+#figure(placement: auto, scope: "parent", image("fig2.svg", width: 100%), caption: [*Comparison with T1K.* Distinct 3-digit alleles per gene in the unseen samples that are in the truth but not reported (missed), and reported but not in the truth (extra). Truth: alleles of both assembled haplotypes.]) <fig2>
 
 == Certainty
 A copy is reported as certain at 3 digits when every allele that is not ruled out shares the first three digits with the call. Of these statements, «dev_cert3_wrong» of «dev_cert3» were wrong in the development samples, «chk_cert3_wrong» of «chk_cert3» in the check samples and «un_cert3_wrong» of «un_cert3» in the unseen samples (@fig3). At 5 digits, «un_cert5_wrong» of «un_cert5» statements were wrong in the unseen samples.
 
-#figure(image("fig3.svg", width: 100%), caption: [*What kir-wgs reports as certain.* Each bar is the set of assembled copies of one gene in the unseen samples where the copy number was right. Green: certain at 3 digits and right. Red: certain and wrong. Dark grey: known protein, reported with fewer certain digits. Light grey: protein not in IPD-KIR.]) <fig3>
+#figure(placement: auto, scope: "parent", image("fig3.svg", width: 100%), caption: [*What kir-wgs reports as certain.* Each bar is the set of assembled copies of one gene in the unseen samples where the copy number was right. Green: certain at 3 digits and right. Red: certain and wrong. Dark grey: known protein, reported with fewer certain digits. Light grey: protein not in IPD-KIR.]) <fig3>
 
-#figure(kind: table, caption: [«un_n» unseen HGSVC samples against both assembled haplotypes. Copy number right: genes with the right number of copies, including absent genes. 3 digits right: copies with a known protein named right. Certain, wrong: wrong 3-digit statements among those reported as certain. Extra: distinct 3-digit alleles reported but not in the truth.], «table_un») <tab1>
+#figure(kind: table, placement: auto, scope: "parent", caption: [«un_n» unseen HGSVC samples against both assembled haplotypes. Copy number right: genes with the right number of copies, including absent genes. 3 digits right: copies with a known protein named right. Certain, wrong: wrong 3-digit statements among those reported as certain. Extra: distinct 3-digit alleles reported but not in the truth.], «table_un») <tab1>
 
 == Lower sequencing depth
 For «x30_n» development samples, half and a third of the read pairs were kept (about 15× and 10×), chosen by a checksum of the read name so that both programs saw the same reads. The copy number was right for «x30_cn_ok», «x15_cn_ok» and «x10_cn_ok» of «x30_cn_n» genes at 30×, 15× and 10×, and the alleles of «x30_ok3», «x15_ok3» and «x10_ok3» copies were right at 3 digits. With less data, kir-wgs reported fewer copies as certain («x30_cert3», «x15_cert3» and «x10_cert3»), of which «x30_cert3_wrong», «x15_cert3_wrong» and «x10_cert3_wrong» were wrong. Of «x30_d3_truth» distinct 3-digit alleles, kir-wgs found «x30_kw_found», «x15_kw_found» and «x10_kw_found» with «x30_kw_extra», «x15_kw_extra» and «x10_kw_extra» extra, and T1K «x30_t1k_found», «x15_t1k_found» and «x10_t1k_found» with «x30_t1k_extra», «x15_t1k_extra» and «x10_t1k_extra» extra.
