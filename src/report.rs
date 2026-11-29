@@ -65,7 +65,7 @@ const MSG: &[(&str, &str, &str)] = &[
     ("qc-depth", "Tiefe der Flanken (31-mere)", "Depth of the flanks (31-mers)"),
     ("qc-depth-req", "Bezug für zwei Kopien", "reference for two copies"),
     ("qc-cn", "Kopienzahl aller Gene sicher", "Copy number of every gene certain"),
-    ("qc-cn-req", "Verhältnis höchstens 0,3 von einer ganzen Zahl", "ratio within 0.3 of a whole number"),
+    ("qc-cn-req", "Verhältnis weniger als 0,3 von einer ganzen Zahl entfernt", "ratio less than 0.3 from a whole number"),
     ("qc-release", "IPD-KIR-Version", "IPD-KIR release"),
     ("qc-release-req", "Version der Datenbank bekannt", "release of the database known"),
     ("qc-pairs", "Read-Paare gelesen", "Read pairs read"),
