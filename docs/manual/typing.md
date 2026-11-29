@@ -35,7 +35,20 @@ compressed against, with its `.fai` index, as last argument. `threads` is 4 when
    edits alone, are not ruled out (`KIR_MARGIN`, `KIR_CERT_EXON`); a second fit with intron weight
    0.125 must reach the same allele, or its allele is not ruled out either (`KIR_INTRON_CHECK`). The certain name is the longest name prefix that the call and all alleles not
    ruled out share: 7 digits, 5 digits (coding sequence), 3 digits (protein) or only the gene.
-7. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
+7. **New coding sites** (`KIR_NOVEL`): all pairs are aligned once more to the called alleles
+   alone. Where at least a quarter of the reads of an allele (at least 4 of at least 8, each with
+   at most 3 differences) carry another base at a coding position, the copy is a new allele near
+   this name: certain at 3 digits when the amino acid stays the same, otherwise only as a gene.
+   Pairs that fit another called gene almost as well do not count, nor does a base that another
+   called allele of the same gene has there. Pairs that fit alleles of two genes equally count
+   where the read differs from all of them at the same place; the site goes to the gene whose own
+   reads carry it. The sites are listed per copy in `PREFIX.json` (`novel`), on the result page
+   and in the log.
+8. **Reads for the called allele** (`KIR_NOVEL_SUPPORT`): a called allele is certain only as a
+   gene when at two or more coding positions where it differs from every other called allele of
+   its gene no read fits only it. An allele whose entry does not contain all exons is certain
+   only as a gene as well (`KIR_PARTIAL_CERT`).
+9. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
    ([output](../output.md)).
 
 ## Time and memory
