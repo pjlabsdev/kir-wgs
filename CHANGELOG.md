@@ -3,6 +3,7 @@
 ## Unreleased
 
 - DOI of kir-wgs on Zenodo in README, CITATION.cff, the result page and the software report.
+- Software report set in two text columns, with the DOI in its head; figures and the table keep the full width.
 
 ## 1.0.0 (2026-11-29)
 
