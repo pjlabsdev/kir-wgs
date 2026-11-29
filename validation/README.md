@@ -41,3 +41,5 @@ comparison counts distinct 3-digit alleles found and extra.
 |---|---|
 | `results/dev` | 78 development samples, `eval.tsv` from `kir-wgs-validate eval truth OUT validation/samples/dev.txt T1KDIR` |
 | `results/check` | 30 check samples, the same with `check.txt` |
+| `results/timing` | run time of kir-wgs and T1K: `raw.tsv` from `kir-wgs-validate bench samples.txt 3 raw.tsv ...` (both with 4 threads on the same FASTQ), `timing.tsv` from `kir-wgs-validate timing raw.tsv`, the machine in `setup.txt` |
+| `results/db-stat.tsv` | alleles per gene of IPD-KIR 2.15.0 (`kir-wgs-validate db-stat kir.dat`) |
