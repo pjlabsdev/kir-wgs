@@ -332,6 +332,11 @@ fn values(res: &str, version: &str, date: &str, doi: &str) -> (HashMap<String, S
         set_values(&mut v, p, e);
     }
     v.insert("n_all".into(), sets.iter().map(|e| e.samples).sum::<i64>().to_string());
+    // lower depth: the same 10 samples at 30x, 15x and 10x
+    for x in ["30", "15", "10"] {
+        let e = Eval::load(&format!("{res}/depth/eval_{x}x.tsv"));
+        set_values(&mut v, &format!("x{x}"), &e);
+    }
     // the database
     let db = read(&format!("{res}/db-stat.tsv"));
     let rel = db.lines().find_map(|l| l.strip_prefix("release\t")).unwrap().trim().to_string();

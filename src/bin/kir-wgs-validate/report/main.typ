@@ -75,6 +75,9 @@ A copy is reported as certain at 3 digits when every allele that is not ruled ou
 
 #figure(kind: table, caption: [«un_n» unseen HPRC samples against both assembled haplotypes. Copy number right: genes with the right number of copies, including absent genes. 3 digits right: copies with a known protein named right. Certain, wrong: wrong 3-digit statements among those reported as certain. Extra: distinct 3-digit alleles reported but not in the truth.], «table_un») <tab1>
 
+== Lower sequencing depth
+For «x30_n» development samples, half and a third of the read pairs were kept (about 15× and 10×), chosen by a checksum of the read name so that both programs saw the same reads. The copy number was right for «x30_cn_ok», «x15_cn_ok» and «x10_cn_ok» of «x30_cn_n» genes at 30×, 15× and 10×, and the alleles of «x30_ok3», «x15_ok3» and «x10_ok3» copies were right at 3 digits. With less data, kir-wgs reported fewer copies as certain («x30_cert3», «x15_cert3» and «x10_cert3»), of which «x30_cert3_wrong», «x15_cert3_wrong» and «x10_cert3_wrong» were wrong. Of «x30_d3_truth» distinct 3-digit alleles, kir-wgs found «x30_kw_found», «x15_kw_found» and «x10_kw_found» with «x30_kw_extra», «x15_kw_extra» and «x10_kw_extra» extra, and T1K «x30_t1k_found», «x15_t1k_found» and «x10_t1k_found» with «x30_t1k_extra», «x15_t1k_extra» and «x10_t1k_extra» extra.
+
 == Run time
 On the reads of the KIR region of «t_n» samples («t_runs» runs per tool; «t_setup»), kir-wgs took a median of «t_kw_wall» s wall time and «t_kw_cpu» s CPU time with at most «t_kw_mb» MB of memory, and T1K «t_t1k_wall» s and «t_t1k_cpu» s with at most «t_t1k_mb» MB. Both were started the same way, on the same machine without other load.
 
