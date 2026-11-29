@@ -8,6 +8,14 @@ authors:
     affiliation: PJ Labs
 repository-code: "https://github.com/pjlabsdev/kir-wgs"
 license: MIT
+doi: 10.5281/zenodo.24661387
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.24661387
+    description: all versions
+  - type: doi
+    value: 10.5281/zenodo.24661388
+    description: version 1.0.0
 version: 1.0.0
 date-released: 2026-11-29
 keywords: [KIR, killer-cell immunoglobulin-like receptor, copy number, whole-genome sequencing, KIR typing, IPD-KIR, Rust]
