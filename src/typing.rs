@@ -63,6 +63,11 @@ pub fn margin() -> f64 {
     std::env::var("KIR_MARGIN").ok().and_then(|v| v.parse().ok()).unwrap_or(7.0)
 }
 
+/// what is ruled out is measured on exon edits alone (KIR_CERT_EXON=0: on all edits, as the fit)
+pub fn cert_exon() -> bool {
+    std::env::var("KIR_CERT_EXON").map_or(true, |v| v != "0")
+}
+
 /// weight of edits outside the exons (KIR_INTRON_W, default 0.125)
 fn intron_weight() -> f32 {
     std::env::var("KIR_INTRON_W").ok().and_then(|v| v.parse().ok()).unwrap_or(0.125)
@@ -194,6 +199,8 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     // pair -> groups it belongs to; its costs there: exon edits plus a share of the edits elsewhere
     let mut members: Vec<Vec<usize>> = vec![vec![]; ng];
     let mut mrow: Vec<Vec<Vec<f32>>> = vec![vec![]; ng];
+    // the same with the exon edits alone, for what counts as ruled out (see cert_exon)
+    let mut xrow: Vec<Vec<Vec<f32>>> = vec![vec![]; ng];
     let mut used = 0;
     for (r, b) in best.iter().enumerate() {
         let Some(m) = b.iter().map(|x| x.2).min() else { continue };
@@ -214,6 +221,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
                     }
                 }
                 members[g].push(r);
+                xrow[g].push((0..f.len()).map(|j| if f[j] == u16::MAX { f32::INFINITY } else { x[j].min(f[j]) as f32 }).collect());
                 mrow[g].push(
                     (0..f.len())
                         .map(|j| {
@@ -395,14 +403,54 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
             }
         }
     }
-    // equally good alternatives of every copy, and those within the margin
+    // equally good alternatives of every copy, and those within the margin. With cert_exon the
+    // margin is measured on exon edits alone: the introns of an allele known only by its CDS are its
+    // backbone's, and a known CDS often sits on a new intron background, so intron reads can rule
+    // out the true allele (HG02145 KIR3DL3: the truth 04901 + 0090101 fit 22 worse than 00801 +
+    // 0410102, all of it in introns). 78 development samples: certain at 3 digits but wrong 95 -> 29
+    // (certain 1357 -> 1020). Counting introns where all compared alleles are genomic gave 1092
+    // certain with 37 wrong: more right statements for more wrong ones, so not taken.
     let mg = margin();
+    let ce = cert_exon();
+    let xw = |g: usize, k: usize, j: usize| -> f64 { (-LAMBDA * xrow[g][k][j] as f64).exp() * lw[g][j] };
+    let mut ex = vec![0f64; pairs.len()];
+    if ce {
+        for &(g, j) in &slots {
+            for (k, &r) in members[g].iter().enumerate() {
+                ex[r] += xw(g, k, j);
+            }
+        }
+    }
+    type Wf<'x> = &'x (dyn Fn(usize, usize, usize) -> f64 + Sync);
+    // the views a call must hold in (requiring both the exon and the full view: 47 instead of 50
+    // certain but wrong at intron weight 0.03, not worth a second search)
+    let views: Vec<(Wf, &Vec<f64>)> = if ce { vec![(&xw, &ex)] } else { vec![(&w, &e)] };
+    let gain_in = |wf: Wf, e: &Vec<f64>, g: usize, old: Option<usize>, new: usize| -> f64 {
+        members[g]
+            .iter()
+            .enumerate()
+            .map(|(k, &r)| {
+                let cur = e[r] + floor;
+                let nxt = cur - old.map_or(0.0, |o| wf(g, k, o)) + wf(g, k, new);
+                nxt.ln() - cur.ln()
+            })
+            .sum()
+    };
     let mut copies: Vec<Copy> = slots
         .iter()
         .map(|&(g, j)| {
-            let gs: Vec<(usize, f64)> = (0..cand[g].len()).filter(|&b| b != j).map(|b| (b, gain(&e, g, Some(j), b))).collect();
+            let (vw, ve) = views[0];
+            let gs: Vec<(usize, f64)> = (0..cand[g].len()).filter(|&b| b != j).map(|b| (b, gain_in(vw, ve, g, Some(j), b))).collect();
             let mut eq: Vec<String> = gs.iter().filter(|x| x.1 > -1e-6).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
-            let close: Vec<String> = gs.iter().filter(|x| x.1 > -mg).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
+            let mut close: Vec<String> = gs.iter().filter(|x| x.1 > -mg).map(|x| db.alleles[cand[g][x.0]].name.clone()).collect();
+            for &(vw, ve) in &views[1..] {
+                for b in (0..cand[g].len()).filter(|&b| b != j) {
+                    let n = &db.alleles[cand[g][b]].name;
+                    if gain_in(vw, ve, g, Some(j), b) > -mg && !close.contains(n) {
+                        close.push(n.clone());
+                    }
+                }
+            }
             eq.sort();
             Copy { group: groups[g].clone(), allele: db.alleles[cand[g][j]].name.clone(), equal: eq, close }
         })
@@ -420,32 +468,37 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
             }
             let g = slots[s1].0;
             let (o1, o2) = (slots[s1].1, slots[s2].1);
-            let mut e0 = e.clone();
-            for (k, &r) in members[g].iter().enumerate() {
-                e0[r] = (e0[r] - (w(g, k, o1) + w(g, k, o2))).max(0.0);
-            }
-            let score = |a: usize, b: usize| -> f64 { members[g].iter().enumerate().map(|(k, &r)| { let base = e0[r] + floor; (base + w(g, k, a) + w(g, k, b)).ln() - base.ln() }).sum() };
-            let cur = score(o1, o2);
-            let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain(&e0, g, None, j), j)).collect();
-            single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
-            let top: Vec<usize> = single.iter().take(PAIR_TOP).map(|x| x.1).collect();
-            let mut combos = vec![];
-            for x in 0..top.len() {
-                for y in x..top.len() {
-                    combos.push((top[x], top[y]));
+            for &(wf, ev) in &views {
+                let mut e0 = ev.clone();
+                for (k, &r) in members[g].iter().enumerate() {
+                    e0[r] = (e0[r] - (wf(g, k, o1) + wf(g, k, o2))).max(0.0);
                 }
-            }
-            let near: Vec<(usize, usize)> = combos.par_iter().filter(|&&(a, b)| score(a, b) > cur - mg).copied().collect();
-            let common = |x: &str, y: &str| x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
-            for (a, b) in near {
-                let (na, nb) = (&db.alleles[cand[g][a]].name, &db.alleles[cand[g][b]].name);
-                let (c1, c2) = (&db.alleles[cand[g][o1]].name, &db.alleles[cand[g][o2]].name);
-                let straight = common(na, c1) + common(nb, c2);
-                let crossed = common(na, c2) + common(nb, c1);
-                let (to1, to2) = if straight >= crossed { (na, nb) } else { (nb, na) };
-                for (s, n) in [(s1, to1), (s2, to2)] {
-                    if *n != copies[s].allele && !copies[s].close.contains(n) {
-                        copies[s].close.push(n.clone());
+                let score = |a: usize, b: usize| -> f64 {
+                    let cur: f64 = members[g].iter().enumerate().map(|(k, &r)| { let bs = e0[r] + floor; (bs + wf(g, k, o1) + wf(g, k, o2)).ln() - bs.ln() }).sum();
+                    let alt: f64 = members[g].iter().enumerate().map(|(k, &r)| { let bs = e0[r] + floor; (bs + wf(g, k, a) + wf(g, k, b)).ln() - bs.ln() }).sum();
+                    alt - cur
+                };
+                let mut single: Vec<(f64, usize)> = (0..cand[g].len()).into_par_iter().map(|j| (gain_in(wf, &e0, g, None, j), j)).collect();
+                single.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+                let top: Vec<usize> = single.iter().take(PAIR_TOP).map(|x| x.1).collect();
+                let mut combos = vec![];
+                for x in 0..top.len() {
+                    for y in x..top.len() {
+                        combos.push((top[x], top[y]));
+                    }
+                }
+                let near: Vec<(usize, usize)> = combos.par_iter().filter(|&&(a, b)| score(a, b) > -mg).copied().collect();
+                let common = |x: &str, y: &str| x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
+                for (a, b) in near {
+                    let (na, nb) = (&db.alleles[cand[g][a]].name, &db.alleles[cand[g][b]].name);
+                    let (c1, c2) = (&db.alleles[cand[g][o1]].name, &db.alleles[cand[g][o2]].name);
+                    let straight = common(na, c1) + common(nb, c2);
+                    let crossed = common(na, c2) + common(nb, c1);
+                    let (to1, to2) = if straight >= crossed { (na, nb) } else { (nb, na) };
+                    for (s, n) in [(s1, to1), (s2, to2)] {
+                        if *n != copies[s].allele && !copies[s].close.contains(n) {
+                            copies[s].close.push(n.clone());
+                        }
                     }
                 }
             }

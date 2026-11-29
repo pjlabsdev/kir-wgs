@@ -17,6 +17,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_PAIR=0` | on | no joint search over two copies of a gene |
 | `KIR_LEN=0` | on | no division of the pair probability by the allele length |
 | `KIR_PAIR_CERT=0` | on | other allele pairs within the margin do not count as not ruled out |
+| `KIR_CERT_EXON=0` | on | the margin is measured on all edits, introns weighted as in the fit, instead of on exon edits alone |
 
 ## Other switches
 

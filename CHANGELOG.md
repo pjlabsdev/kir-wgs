@@ -11,3 +11,5 @@ First version, rebuilt from hla-wgs (main 1954283) for the KIR genes.
 - Stable error codes KW-E001 to KW-E099 (docs/manual/errors.md), run log genome.log.v1 (PREFIX.log.jsonl, PREFIX.log.txt), `kir-wgs diag`, `--trace GENE`.
 - kir-wgs-validate: KIR region of an assembly, truth per haplotype, evaluation against the truth and against T1K.
 - Development set (25 HPRC samples, assembly truth): copy number 400/400 genes right; distinct 3-digit alleles 375/398 found with 29 extra (T1K 1.0.10: 372/398, 32 extra).
+- What counts as ruled out is measured on exon edits alone (`KIR_CERT_EXON=0` restores the margin on all edits, byte-identical to before): the introns of an allele known only by its CDS are its backbone's, and a known CDS often sits on a new intron background. 78 development samples: certain at 3 digits but wrong 95 -> 29, certain 1357 -> 1020; calls unchanged.
+- kir-wgs-validate: `paper` (software report as PDF with Typst, from validation/results), `bench` and `timing` (run time and memory by wait4), and per-gene rows of the comparison with T1K.
