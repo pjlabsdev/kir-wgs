@@ -68,9 +68,23 @@ pub fn cert_exon() -> bool {
     std::env::var("KIR_CERT_EXON").map_or(true, |v| v != "0")
 }
 
-/// weight of edits outside the exons (KIR_INTRON_W, default 0.125)
+/// a second intron weight whose fit the calls must agree with to be certain (KIR_INTRON_CHECK,
+/// default 0.125, the former intron weight; "off" switches it off). 78 development samples, intron
+/// weight 0.03: certain at 3 digits 1137 with 50 wrong alone, 1072 with 30 wrong with the check
+fn intron_check() -> Option<f32> {
+    match std::env::var("KIR_INTRON_CHECK") {
+        Ok(v) if v == "off" => None,
+        Ok(v) => v.parse().ok(),
+        Err(_) => Some(0.125),
+    }
+}
+
+/// weight of edits outside the exons (KIR_INTRON_W, default 0.03; 0.125 before). 78 development
+/// samples: alleles right at 3 digits 1298 -> 1319 of 1409, distinct 3-digit alleles found 1160 ->
+/// 1187 of 1278 with 133 -> 115 extra (a known CDS on a new intron background, KIR3DL2*00103 called
+/// as 023 or 131N from intron reads)
 fn intron_weight() -> f32 {
-    std::env::var("KIR_INTRON_W").ok().and_then(|v| v.parse().ok()).unwrap_or(0.125)
+    std::env::var("KIR_INTRON_W").ok().and_then(|v| v.parse().ok()).unwrap_or(0.03)
 }
 
 /// pairs x sequences: summed mate edits, a mate without alignment costs 4; empty row when no mate
@@ -129,7 +143,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
     }
     let mates: Vec<[&[u8]; 2]> = pairs.iter().map(|p| [p.seq[0].as_slice(), p.seq[1].as_slice()]).collect();
     let t = std::time::Instant::now();
-    let iw = intron_weight();
+    let iw0 = intron_weight();
     let groups: Vec<String> = db.cn_groups.clone();
     let gof: Vec<usize> = db.alleles.iter().map(|a| groups.iter().position(|g| g == cn_group(&a.gene)).unwrap()).collect();
     let ng = groups.len();
@@ -185,6 +199,9 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
         })
         .collect();
     log(format!("edit matrices per group in {:.1} s", t.elapsed().as_secs_f64()));
+    // the fit from here on depends on the intron weight; with KIR_INTRON_CHECK it runs a second
+    // time and a copy is certain only as far as both fits agree
+    let fit = |iw: f32| -> Typing {
     // best whole-sequence cost of every pair in every group it reached
     let mut best: Vec<Vec<(usize, usize, u16)>> = vec![vec![]; pairs.len()]; // (group, row in pre[g], best)
     for g in 0..ng {
@@ -508,4 +525,25 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], log: &dyn Fn(String)) -> Typi
         c.close.sort();
     }
     Typing { copies, pairs_used: used }
+    };
+    let mut ty = fit(iw0);
+    if let Some(iw2) = intron_check() {
+        let t2 = fit(iw2);
+        let common = |x: &str, y: &str| x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
+        for g in &groups {
+            let mine: Vec<usize> = (0..ty.copies.len()).filter(|&i| &ty.copies[i].group == g).collect();
+            let mut other: Vec<String> = t2.copies.iter().filter(|c| &c.group == g).map(|c| c.allele.clone()).collect();
+            // each copy takes the other fit's allele it shares the longest name prefix with
+            for &i in &mine {
+                let Some((k, _)) = other.iter().enumerate().max_by_key(|(k, o)| (common(o, &ty.copies[i].allele), std::cmp::Reverse(*k))) else { break };
+                let o = other.remove(k);
+                let c = &mut ty.copies[i];
+                if o != c.allele && !c.close.contains(&o) {
+                    c.close.push(o);
+                    c.close.sort();
+                }
+            }
+        }
+    }
+    ty
 }
