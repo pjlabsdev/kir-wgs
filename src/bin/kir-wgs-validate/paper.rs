@@ -240,6 +240,16 @@ fn pct(k: i64, n: i64) -> String {
     format!("{:.1} %", 100.0 * k as f64 / n.max(1) as f64)
 }
 
+/// share k of n with its 95 % interval (Wilson score): "1.4 % (0.8 to 2.5 %)"
+fn pct_ci(k: i64, n: i64) -> String {
+    let (k, n, z) = (k as f64, n.max(1) as f64, 1.96_f64);
+    let p = k / n;
+    let d = 1.0 + z * z / n;
+    let c = (p + z * z / (2.0 * n)) / d;
+    let h = z * (p * (1.0 - p) / n + z * z / (4.0 * n * n)).sqrt() / d;
+    format!("{:.1} % (95 % interval {:.1} to {:.1} %)", 100.0 * p, 100.0 * (c - h), 100.0 * (c + h))
+}
+
 /// [@a, @b] -> [1, 2] in order of first citation; the numbered list replaces «refs»
 fn cite(page: &str) -> String {
     let mut order: Vec<String> = vec![];
@@ -305,6 +315,8 @@ fn set_values(v: &mut HashMap<String, String>, p: &str, e: &Eval) {
     put("cert3", a("cert3").to_string());
     put("cert3_wrong", a("cert3_wrong").to_string());
     put("cert3_pct", pct(a("cert3") - a("cert3_wrong"), a("cert3")));
+    put("cert3_wrong_ci", pct_ci(a("cert3_wrong"), a("cert3")));
+    put("cn_ci", pct_ci(a("cn_ok"), a("cn_n")));
     put("known5", a("known5").to_string());
     put("ok5", a("ok5").to_string());
     put("cert5", a("cert5").to_string());
@@ -314,6 +326,8 @@ fn set_values(v: &mut HashMap<String, String>, p: &str, e: &Eval) {
     put("kw_found", t("kir-wgs", "distinct3_found").to_string());
     put("kw_extra", t("kir-wgs", "distinct3_extra").to_string());
     put("kw_found_pct", pct(t("kir-wgs", "distinct3_found"), t("kir-wgs", "distinct3_truth")));
+    put("kw_found_ci", pct_ci(t("kir-wgs", "distinct3_found"), t("kir-wgs", "distinct3_truth")));
+    put("t1k_found_ci", pct_ci(t("T1K", "distinct3_found"), t("T1K", "distinct3_truth")));
     put("t1k_found", t("T1K", "distinct3_found").to_string());
     put("t1k_extra", t("T1K", "distinct3_extra").to_string());
     put("t1k_found_pct", pct(t("T1K", "distinct3_found"), t("T1K", "distinct3_truth")));
