@@ -6,6 +6,7 @@ authors:
   - family-names: Jungwirth
     given-names: Peter
     affiliation: PJ Labs
+    orcid: "https://orcid.org/0009-0001-3351-1179"
 repository-code: "https://github.com/pjlabsdev/kir-wgs"
 license: MIT
 doi: 10.5281/zenodo.24661388
