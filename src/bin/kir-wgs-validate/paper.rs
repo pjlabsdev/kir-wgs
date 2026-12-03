@@ -213,6 +213,111 @@ fn fig_cert(e: &Eval, title: &str) -> String {
     svg(w, h, &o)
 }
 
+/// quantile p of sorted values, linear interpolation between the order statistics
+fn quantile(s: &[f64], p: f64) -> f64 {
+    let h = (s.len() - 1) as f64 * p;
+    let (lo, hi) = (h.floor() as usize, h.ceil() as usize);
+    s[lo] + (h - lo as f64) * (s[hi] - s[lo])
+}
+
+/// a round axis end from 0: steps of 1, 2, 2.5 or 5 times a power of ten, at most five steps
+fn axis(max: f64) -> (f64, usize) {
+    let raw = max / 5.0;
+    let p = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * p).find(|s| *s >= raw).unwrap();
+    let n = (max / step).ceil() as usize;
+    (step, n)
+}
+
+/// figure 4: run time of every run, wall time and CPU time (user + sys), as box plots per tool,
+/// from the raw table of kir-wgs-validate timing
+fn fig_time(raw: &str) -> String {
+    let mut head: Vec<&str> = vec![];
+    let mut samples: Vec<String> = vec![];
+    let mut runs: HashMap<String, (Vec<f64>, Vec<f64>)> = HashMap::new();
+    for l in raw.lines() {
+        let c: Vec<&str> = l.split('\t').collect();
+        if head.is_empty() {
+            head = c;
+            continue;
+        }
+        let col = |k: &str| c[head.iter().position(|h| *h == k).unwrap_or_else(|| panic!("raw.tsv: no column {k}"))];
+        if col("exit") != "0" {
+            continue;
+        }
+        let num = |k: &str| col(k).parse::<f64>().unwrap();
+        if !samples.iter().any(|x| x == col("sample")) {
+            samples.push(col("sample").to_string());
+        }
+        let r = runs.entry(col("tool").to_string()).or_default();
+        r.0.push(num("wall_s"));
+        r.1.push(num("user_s") + num("sys_s"));
+    }
+    let tools = ["kir-wgs", "T1K"];
+    let (w, top, rh) = (760.0, 58.0, 26.0);
+    let bottom = top + rh * tools.len() as f64;
+    let h = bottom + 46.0;
+    let n_runs = runs.values().map(|r| r.0.len()).min().unwrap_or(0);
+    let title = format!("Run time of every run, {} samples, {n_runs} runs per tool", samples.len());
+    let mut o = vec![text(0.0, 14.0, &title, 12.0, "start", INK, 500)];
+    let (x0, pw) = (110.0, 290.0);
+    for (p, lab) in ["wall time (s)", "CPU time, user + sys (s)"].iter().enumerate() {
+        let x = x0 + p as f64 * (pw + 40.0);
+        let vals = |t: &str| -> Vec<f64> {
+            let r = &runs[t];
+            let mut v = if p == 0 { r.0.clone() } else { r.1.clone() };
+            v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            v
+        };
+        let max = tools.iter().map(|t| *vals(t).last().unwrap()).fold(0.0, f64::max);
+        let (step, n) = axis(max);
+        let end = step * n as f64;
+        let sx = |v: f64| x + pw * v / end;
+        o.push(text(x, 40.0, lab, 10.5, "start", SUB, 500));
+        o.push(line(x, top - 6.0, x, bottom, LINE, 1.0));
+        o.push(line(x, bottom, x + pw, bottom, LINE, 1.0));
+        for t in 0..=n {
+            let v = step * t as f64;
+            o.push(line(sx(v), bottom, sx(v), bottom + 4.0, LINE, 1.0));
+            o.push(text(sx(v), bottom + 16.0, &format!("{v}"), 9.5, "middle", SUB, 400));
+        }
+        for (i, t) in tools.iter().enumerate() {
+            let v = vals(t);
+            let (q1, med, q3) = (quantile(&v, 0.25), quantile(&v, 0.5), quantile(&v, 0.75));
+            let iqr = q3 - q1;
+            let lo = *v.iter().find(|x| **x >= q1 - 1.5 * iqr).unwrap();
+            let hi = *v.iter().rev().find(|x| **x <= q3 + 1.5 * iqr).unwrap();
+            let yc = top + rh * i as f64 + rh / 2.0 - 3.0;
+            let (bh, filled) = (12.0, *t == "kir-wgs");
+            let c = if filled { GOLD } else { GREY };
+            o.push(line(sx(lo), yc, sx(q1), yc, INK, 1.0));
+            o.push(line(sx(q3), yc, sx(hi), yc, INK, 1.0));
+            o.push(line(sx(lo), yc - 4.0, sx(lo), yc + 4.0, INK, 1.0));
+            o.push(line(sx(hi), yc - 4.0, sx(hi), yc + 4.0, INK, 1.0));
+            o.push(format!(
+                r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{bh:.1}" fill="{}" stroke="{c}" stroke-width="1.2"/>"#,
+                sx(q1),
+                yc - bh / 2.0,
+                (sx(q3) - sx(q1)).max(0.0),
+                if filled { c } else { "none" }
+            ));
+            o.push(line(sx(med), yc - bh / 2.0, sx(med), yc + bh / 2.0, INK, 1.6));
+            for x in v.iter().filter(|x| **x < lo || **x > hi) {
+                o.push(format!(r#"<circle cx="{:.1}" cy="{yc:.1}" r="2.6" fill="none" stroke="{INK}" stroke-width="1"/>"#, sx(*x)));
+            }
+            if p == 0 {
+                o.push(text(x0 - 8.0, yc + 4.0, t, 10.5, "end", INK, 400));
+            }
+        }
+    }
+    let ly = h - 10.0;
+    o.push(rect(x0, ly - 8.0, 10.0, 8.0, GOLD));
+    o.push(text(x0 + 15.0, ly, "kir-wgs", 10.0, "start", INK, 400));
+    o.push(format!(r#"<rect x="{:.1}" y="{:.1}" width="9" height="7" fill="none" stroke="{GREY}" stroke-width="1.2"/>"#, x0 + 90.5, ly - 7.5));
+    o.push(text(x0 + 105.0, ly, "T1K 1.0.10", 10.0, "start", INK, 400));
+    svg(w, h, &o)
+}
+
 fn cell(s: &str) -> String {
     format!("[{}]", s.replace('[', "\\[").replace(']', "\\]"))
 }
@@ -407,6 +512,7 @@ pub fn main(a: &[&str]) {
         ("fig1.svg".to_string(), fig_schema().into_bytes()),
         ("fig2.svg".to_string(), fig_t1k(&sets[2], &format!("Distinct 3-digit alleles per gene, {un} unseen samples")).into_bytes()),
         ("fig3.svg".to_string(), fig_cert(&sets[2], &format!("Gene copies by what kir-wgs states at 3 digits, {un} unseen samples")).into_bytes()),
+        ("fig4.svg".to_string(), fig_time(&read(&format!("{res}/timing/raw.tsv"))).into_bytes()),
     ];
     let (pdf, pages) = pdf_bytes(&src, &figs);
     if let Some(p) = html {
