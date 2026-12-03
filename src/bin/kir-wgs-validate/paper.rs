@@ -183,6 +183,33 @@ fn fig_t1k(e: &Eval, title: &str) -> String {
 }
 
 /// figure 4: box plots of the runs of `timing/raw.tsv`: wall time, CPU time and memory, kir-wgs and
+/// the value at share p of the sorted values, linear between neighbours (the usual quantile)
+fn quantile(v: &[f64], p: f64) -> f64 {
+    let h = (v.len() - 1) as f64 * p;
+    let lo = h.floor() as usize;
+    let hi = (lo + 1).min(v.len() - 1);
+    v[lo] + (h - lo as f64) * (v[hi] - v[lo])
+}
+
+/// a box plot after Tukey: lower whisker, 25 %, median, 75 %, upper whisker; the whiskers end at
+/// the furthest value within 1.5 x the interquartile range of the box
+fn tukey(v: &[f64]) -> [f64; 5] {
+    let (q1, md, q3) = (quantile(v, 0.25), quantile(v, 0.5), quantile(v, 0.75));
+    let r = 1.5 * (q3 - q1);
+    let lo = v.iter().copied().find(|&x| x >= q1 - r).unwrap_or(q1);
+    let hi = v.iter().rev().copied().find(|&x| x <= q3 + r).unwrap_or(q3);
+    [lo.min(q1), q1, md, q3, hi.max(q3)]
+}
+
+/// round axis values from 0 to the first one at or above top: steps of 1, 2 or 5 times a power of ten
+fn ticks(top: f64) -> Vec<f64> {
+    let raw = (top / 4.0).max(1e-9);
+    let p = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 5.0, 10.0].iter().map(|m| m * p).find(|s| *s >= raw).unwrap();
+    let n = (top / step).ceil() as usize;
+    (0..=n).map(|i| i as f64 * step).collect()
+}
+
 /// T1K; box 25-75 %, line at the median, whiskers lowest to highest run, every run as a dot
 fn fig_time(raw: &str, title: &str) -> String {
     let rows: Vec<Vec<&str>> = raw.lines().skip(1).map(|l| l.split('\t').collect()).filter(|c: &Vec<&str>| c.len() >= 9 && c[8] == "0").collect();
@@ -198,11 +225,12 @@ fn fig_time(raw: &str, title: &str) -> String {
     for (pi, (lab, i)) in panels.iter().enumerate() {
         let y = top + ph * pi as f64;
         let (a, b) = (col("kir-wgs", *i), col("T1K", *i));
-        let max = a.iter().chain(&b).cloned().fold(0.0, f64::max) * 1.08;
+        let tk = ticks(a.iter().chain(&b).cloned().fold(0.0, f64::max));
+        let max = tk[tk.len() - 1] * 1.02;
         let x = |v: f64| x0 + v / max * pw;
-        o.push(text(x0 - 12.0, y + 20.0, lab, 10.5, "end", INK, 400));
-        for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
-            let v = max / 1.08 * f;
+        o.push(text(x0 - 12.0, y + 16.0, lab, 10.5, "end", INK, 400));
+        o.push(text(x0 - 12.0, y + 29.0, &format!("n = {} runs each", a.len()), 9.0, "end", SUB, 400));
+        for v in tk {
             o.push(line(x(v), y, x(v), y + 36.0, LINE, 0.6));
             o.push(text(x(v), y + 48.0, &format!("{v:.0}"), 9.0, "middle", SUB, 400));
         }
@@ -210,16 +238,16 @@ fn fig_time(raw: &str, title: &str) -> String {
             if e.is_empty() {
                 continue;
             }
-            let q = |p: f64| e[((e.len() - 1) as f64 * p).round() as usize];
+            let [w0, q1, md, q3, w1] = tukey(e);
             let cy = y + 9.0 + k as f64 * 18.0;
-            o.push(line(x(e[0]), cy, x(e[e.len() - 1]), cy, c, 1.2));
-            o.push(line(x(e[0]), cy - 4.0, x(e[0]), cy + 4.0, c, 1.2));
-            o.push(line(x(e[e.len() - 1]), cy - 4.0, x(e[e.len() - 1]), cy + 4.0, c, 1.2));
-            o.push(format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="12" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.2"/>"#, x(q(0.25)), cy - 6.0, (x(q(0.75)) - x(q(0.25))).max(1.0)));
+            o.push(line(x(w0), cy, x(w1), cy, c, 1.2));
+            o.push(line(x(w0), cy - 4.0, x(w0), cy + 4.0, c, 1.2));
+            o.push(line(x(w1), cy - 4.0, x(w1), cy + 4.0, c, 1.2));
+            o.push(format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="12" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.2"/>"#, x(q1), cy - 6.0, (x(q3) - x(q1)).max(1.0)));
             for v in e.iter() {
                 o.push(format!(r#"<circle cx="{:.1}" cy="{cy:.1}" r="1.6" fill="{c}"/>"#, x(*v)));
             }
-            o.push(line(x(q(0.5)), cy - 6.0, x(q(0.5)), cy + 6.0, INK, 1.8));
+            o.push(line(x(md), cy - 6.0, x(md), cy + 6.0, INK, 1.8));
         }
     }
     let ly = h - 6.0;
@@ -227,7 +255,7 @@ fn fig_time(raw: &str, title: &str) -> String {
     o.push(text(x0 + 15.0, ly, "kir-wgs", 10.0, "start", INK, 400));
     o.push(rect(x0 + 90.0, ly - 8.0, 10.0, 8.0, GREY));
     o.push(text(x0 + 105.0, ly, "T1K", 10.0, "start", INK, 400));
-    o.push(text(x0 + 160.0, ly, "box 25-75 %, line median, whiskers lowest to highest run, dots runs", 10.0, "start", SUB, 400));
+    o.push(text(x0 + 160.0, ly, "box 25-75 %, line median, whiskers within 1.5 x box, dots runs", 10.0, "start", SUB, 400));
     svg(w, h, &o)
 }
 

@@ -85,7 +85,7 @@ For «x30_n» development samples, half and a third of the read pairs were kept 
 == Run time
 On the reads of the KIR region of «t_n» samples («t_runs» runs per tool; «t_setup»), kir-wgs took a median of «t_kw_wall» s wall time and «t_kw_cpu» s CPU time with at most «t_kw_mb» MB of memory, and T1K «t_t1k_wall» s and «t_t1k_cpu» s with at most «t_t1k_mb» MB. Both were started the same way through the same measuring command (@fig4).
 
-#figure(placement: top, scope: "parent", image("fig4.svg", width: 100%), caption: [*Run time and memory.* Wall time, CPU time (user and system) and peak memory of every run of kir-wgs and T1K on the same reads with the same number of threads. Box: 25 % to 75 % of the runs, line: median, whiskers: lowest to highest run, dots: single runs.]) <fig4>
+#figure(placement: top, scope: "parent", image("fig4.svg", width: 100%), caption: [*Run time and memory.* Wall time, CPU time (user and system) and peak memory of every run of kir-wgs and T1K on the same reads with the same number of threads. Each row holds all runs of one tool («t_runs» runs: «t_n» samples, each measured several times). Box: 25 % to 75 % of the runs, line: median, whiskers: to the furthest run within 1.5 times the interquartile range, dots: single runs.]) <fig4>
 
 = Discussion
 kir-wgs types the KIR genes from the short reads of a whole genome with one program and a statement of certainty for every copy. The copy number, which decides how many alleles a gene carries, comes from the depth of gene-specific 31-mers alone and does not depend on the alleles. The alleles of all genes are then fitted together, so that a read that fits two genes is shared between them in proportion to how well it fits.

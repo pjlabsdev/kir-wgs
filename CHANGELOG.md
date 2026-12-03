@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Result page: language and tab switch without a script (radio buttons and CSS), so the page also works where scripts are blocked; the script only remembers the language. The result files are unchanged.
-- Software report: figure 4, box plots of wall time, CPU time and peak memory of every run of kir-wgs and T1K (validation/results/timing/raw.tsv). No number changes.
+- Software report: figure 4, box plots of wall time, CPU time and peak memory of every run of kir-wgs and T1K (validation/results/timing/raw.tsv). Box 25 % to 75 %, line at the median (quartiles interpolated), whiskers to the furthest run within 1.5 x the interquartile range, every run as a dot, round axis values, n in each row. No number changes.
 - DOI of kir-wgs on Zenodo in README, CITATION.cff, the result page and the software report.
 - Software report: 95 % intervals for the shares of wrong certain statements and of alleles found; the unseen share of wrong certain statements is given with those of development and check instead of "held"; Methods name the quality filter of the T1K calls. No number changes.
 - Software report set in two text columns, with the DOI in its head; figures and the table keep the full width.
