@@ -182,6 +182,55 @@ fn fig_t1k(e: &Eval, title: &str) -> String {
     svg(w, h, &o)
 }
 
+/// figure 4: box plots of the runs of `timing/raw.tsv`: wall time, CPU time and memory, kir-wgs and
+/// T1K; box 25-75 %, line at the median, whiskers lowest to highest run, every run as a dot
+fn fig_time(raw: &str, title: &str) -> String {
+    let rows: Vec<Vec<&str>> = raw.lines().skip(1).map(|l| l.split('\t').collect()).filter(|c: &Vec<&str>| c.len() >= 9 && c[8] == "0").collect();
+    let col = |tool: &str, i: usize| -> Vec<f64> {
+        let mut v: Vec<f64> = rows.iter().filter(|c| c[0] == tool).map(|c| if i == 4 { c[4].parse::<f64>().unwrap() + c[5].parse::<f64>().unwrap() } else { c[i].parse().unwrap() }).collect();
+        v.sort_by(|a, b| a.total_cmp(b));
+        v
+    };
+    let panels = [("wall time, s", 3usize), ("CPU time, s", 4), ("peak memory, MB", 6)];
+    let (w, top, ph, x0, pw) = (760.0, 30.0, 62.0, 150.0, 580.0);
+    let h = top + ph * panels.len() as f64 + 26.0;
+    let mut o = vec![text(0.0, 14.0, title, 12.0, "start", INK, 500)];
+    for (pi, (lab, i)) in panels.iter().enumerate() {
+        let y = top + ph * pi as f64;
+        let (a, b) = (col("kir-wgs", *i), col("T1K", *i));
+        let max = a.iter().chain(&b).cloned().fold(0.0, f64::max) * 1.08;
+        let x = |v: f64| x0 + v / max * pw;
+        o.push(text(x0 - 12.0, y + 20.0, lab, 10.5, "end", INK, 400));
+        for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let v = max / 1.08 * f;
+            o.push(line(x(v), y, x(v), y + 36.0, LINE, 0.6));
+            o.push(text(x(v), y + 48.0, &format!("{v:.0}"), 9.0, "middle", SUB, 400));
+        }
+        for (k, (e, c)) in [(&a, GOLD), (&b, GREY)].iter().enumerate() {
+            if e.is_empty() {
+                continue;
+            }
+            let q = |p: f64| e[((e.len() - 1) as f64 * p).round() as usize];
+            let cy = y + 9.0 + k as f64 * 18.0;
+            o.push(line(x(e[0]), cy, x(e[e.len() - 1]), cy, c, 1.2));
+            o.push(line(x(e[0]), cy - 4.0, x(e[0]), cy + 4.0, c, 1.2));
+            o.push(line(x(e[e.len() - 1]), cy - 4.0, x(e[e.len() - 1]), cy + 4.0, c, 1.2));
+            o.push(format!(r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="12" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.2"/>"#, x(q(0.25)), cy - 6.0, (x(q(0.75)) - x(q(0.25))).max(1.0)));
+            for v in e.iter() {
+                o.push(format!(r#"<circle cx="{:.1}" cy="{cy:.1}" r="1.6" fill="{c}"/>"#, x(*v)));
+            }
+            o.push(line(x(q(0.5)), cy - 6.0, x(q(0.5)), cy + 6.0, INK, 1.8));
+        }
+    }
+    let ly = h - 6.0;
+    o.push(rect(x0, ly - 8.0, 10.0, 8.0, GOLD));
+    o.push(text(x0 + 15.0, ly, "kir-wgs", 10.0, "start", INK, 400));
+    o.push(rect(x0 + 90.0, ly - 8.0, 10.0, 8.0, GREY));
+    o.push(text(x0 + 105.0, ly, "T1K", 10.0, "start", INK, 400));
+    o.push(text(x0 + 160.0, ly, "box 25-75 %, line median, whiskers lowest to highest run, dots runs", 10.0, "start", SUB, 400));
+    svg(w, h, &o)
+}
+
 /// figure 3: what kir-wgs reports as certain at 3 digits, per gene (copies with a known protein)
 fn fig_cert(e: &Eval, title: &str) -> String {
     let (w, top, rh) = (760.0, 34.0, 19.0);
@@ -407,6 +456,7 @@ pub fn main(a: &[&str]) {
         ("fig1.svg".to_string(), fig_schema().into_bytes()),
         ("fig2.svg".to_string(), fig_t1k(&sets[2], &format!("Distinct 3-digit alleles per gene, {un} unseen samples")).into_bytes()),
         ("fig3.svg".to_string(), fig_cert(&sets[2], &format!("Gene copies by what kir-wgs states at 3 digits, {un} unseen samples")).into_bytes()),
+        ("fig4.svg".to_string(), fig_time(&read(&format!("{res}/timing/raw.tsv")), "Run time and memory of every run").into_bytes()),
     ];
     let (pdf, pages) = pdf_bytes(&src, &figs);
     if let Some(p) = html {
