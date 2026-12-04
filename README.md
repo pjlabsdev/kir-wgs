@@ -7,6 +7,13 @@ every copy, each with a statement of what is certain. A single Rust program, no 
 run time. The database is built on your computer from the IPD-KIR release (CC BY-ND, never
 shipped). Research use only.
 
+Current release: 1.0.0 (29 November 2026). Software report:
+[PDF](docs/paper/kir-wgs-report.pdf), [HTML](docs/paper/kir-wgs-report.html). Research page with
+the report as full text (German and English):
+[pjlabs.dev/forschung/kir-wgs](https://pjlabs.dev/forschung/kir-wgs). What changed since the
+release is in the section "Unreleased" of [CHANGELOG.md](CHANGELOG.md); the numbers below are the
+same for both.
+
 - **Input:** paired FASTQ, or an indexed BAM/CRAM (only the KIR region of chromosome 19, its ALT
   contigs and the unmapped reads are read). Both give the same result.
 - **Copy number** of the 16 KIR genes (KIR2DL5A and KIR2DL5B together) from gene-specific 31-mers
@@ -14,8 +21,11 @@ shipped). Research use only.
 - **Alleles** of every copy from a mixture model over all copies of all genes, with the certain
   part of each name: 7 digits, 5 (coding sequence), 3 (protein) or only the gene.
 - **Output:** `PREFIX.tsv`, `PREFIX.json` (`genome.kir.v1`), a result page `PREFIX.html` in German
-  and English, the report part `PREFIX.report.json` for Genome, and a run log with every decision
-  and stable error codes.
+  and English (the language and tab switches work without a script), the report part `PREFIX.report.json` for Genome, and a run log with every decision
+  and stable error codes. MCP server: `kir-wgs mcp`.
+- **With hla-wgs:** `hla-wgs kir-ligands` joins the result with that of
+  [hla-wgs](https://github.com/pjlabsdev/hla-wgs) for the same genome into the HLA-KIR
+  receptor-ligand pairs.
 
 ## Validation
 
@@ -55,13 +65,13 @@ was changed afterwards.
 | distinct 3-digit alleles wrong (extra) | 67 | 96 |
 
 Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
-kir-wgs 15.4 s wall, 47.1 s CPU, 465 MB; T1K 19.4 s, 65.2 s, 755 MB (`validation/results/timing`).
-
-Software report: [PDF](docs/paper/kir-wgs-report.pdf), [HTML](docs/paper/kir-wgs-report.html).
+kir-wgs 15.4 s wall, 47.1 s CPU, 465 MB; T1K 19.4 s, 65.2 s, 755 MB (`validation/results/timing`;
+every run as a box plot in figure 4 of the report).
 
 ## Start
 
-Download the package of your system from the releases page and start `kir-wgs-start.command`
+Download the package of your system from the
+[releases page](https://github.com/pjlabsdev/kir-wgs/releases/latest) and start `kir-wgs-start.command`
 (macOS, Linux) or `kir-wgs-start.bat` (Windows); see the [start file](docs/manual/start-file.md).
 By hand:
 
