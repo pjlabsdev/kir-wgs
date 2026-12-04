@@ -5,7 +5,8 @@
 Writes `PREFIX.html` (and `PREFIX.report.json`, which the page is built from) again from
 `PREFIX.json`, for example after an update of the program. The page is one self-contained file
 (fonts included), switchable between German and English at the top; the first language follows
-`KIR_WGS_LANG` (`de` or `en`) or `LANG`. It has the layout of the hla-wgs page: a head card (sample,
+`KIR_WGS_LANG` (`de` or `en`) or `LANG`. Language and tab switch without a script (the page
+also works where scripts are off); the script only remembers the language. It has the layout of the hla-wgs page: a head card (sample,
 report number, input, run time, software, database, flank depth, quality) and two tabs. The tab
 *Result* holds summary cards, a gene map of the KIR region, a table of every gene with the alleles
 of its copies (supported digits in colour, the rest grey), the key findings, a plot of the copy

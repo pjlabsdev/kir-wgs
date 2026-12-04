@@ -56,12 +56,12 @@ body{margin:0;background:var(--bg);color:var(--fg);font:400 14px/1.6 'IBM Plex M
 .bar-in{max-width:1000px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .brand{font-weight:500;letter-spacing:.02em;font-size:13px}.brand i{font-style:normal;color:var(--acc-t)}
 .seg{display:inline-flex;background:var(--soft);border:1px solid var(--hair);border-radius:999px;padding:3px;gap:2px}
-.seg button{font:inherit;font-size:12px;font-weight:500;background:none;border:0;border-radius:999px;color:var(--soft-fg);padding:5px 14px;cursor:pointer;transition:background 140ms var(--ease),color 140ms var(--ease)}
-.seg button:hover{color:var(--fg)}
-body[data-lang=de] nav.lang button[data-set=de],body[data-lang=en] nav.lang button[data-set=en],body[data-tab=r] nav.tabs button[data-tab=r],body[data-tab=d] nav.tabs button[data-tab=d]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.12)}
+.seg button,.seg label{font:inherit;font-size:12px;font-weight:500;background:none;border:0;border-radius:999px;color:var(--soft-fg);padding:5px 14px;cursor:pointer;transition:background 140ms var(--ease),color 140ms var(--ease)}
+.seg button:hover,.seg label:hover{color:var(--fg)}
+body:has(#L-de:checked) nav.lang label[for=L-de],body:has(#L-en:checked) nav.lang label[for=L-en],body:has(#T-r:checked) nav.tabs label[for=T-r],body:has(#T-d:checked) nav.tabs label[for=T-d]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(20,20,19,.12)}
 main{max-width:1000px;margin:0 auto;padding:40px 24px 64px}
-body[data-lang=de] main.l-en,body[data-lang=en] main.l-de{display:none}
-body[data-tab=r] section.tab-d,body[data-tab=d] section.tab-r{display:none}
+input.sw{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}body:has(#L-de:checked) main.l-en,body:has(#L-en:checked) main.l-de{display:none}
+body:has(#T-r:checked) section.tab-d,body:has(#T-d:checked) section.tab-r{display:none}body:has(input.sw:focus-visible) .seg{outline:2px solid var(--acc);outline-offset:2px}
 .eyebrow{font-size:12px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--acc-t);margin-bottom:8px}
 h1{font-size:30px;line-height:1.2;font-weight:500;margin:0;letter-spacing:-.01em}
 h2{font-size:12px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--soft-fg);margin:40px 0 12px}
@@ -140,11 +140,12 @@ footer p{margin:6px 0}
 "#;
 
 const JS: &str = r#"
-function aria(){document.querySelectorAll('nav.lang button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.set===document.body.dataset.lang));document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===document.body.dataset.tab))}
-function setL(l){document.body.dataset.lang=l;document.documentElement.lang=l;aria();try{localStorage.setItem('kir-wgs-lang',l)}catch(e){}}
-try{const s=localStorage.getItem('kir-wgs-lang');if(s==='de'||s==='en')setL(s)}catch(e){}
-document.querySelectorAll('nav.lang button').forEach(b=>b.addEventListener('click',()=>setL(b.dataset.set)));
-document.querySelectorAll('nav.tabs button').forEach(b=>b.addEventListener('click',()=>{document.body.dataset.tab=b.dataset.tab;aria();scrollTo(0,0)}));
+// the switches work without JavaScript (radio fields and CSS); the script only remembers the language
+const L=document.getElementById('L-de'),E=document.getElementById('L-en');
+try{const s=localStorage.getItem('kir-wgs-lang');if(s==='de')L.checked=true;if(s==='en')E.checked=true}catch(e){}
+function lang(){const l=L.checked?'de':'en';document.documentElement.lang=l;try{localStorage.setItem('kir-wgs-lang',l)}catch(e){}}
+[L,E].forEach(x=>x.addEventListener('change',lang));lang();
+document.querySelectorAll('#T-r,#T-d').forEach(x=>x.addEventListener('change',()=>scrollTo(0,0)));
 const tt=document.createElement('div');tt.id='tt';tt.setAttribute('role','tooltip');document.body.appendChild(tt);let cur=null;
 function showT(el){cur=el;tt.textContent=el.dataset.tip;tt.classList.add('on');const r=el.getBoundingClientRect(),w=tt.offsetWidth,h=tt.offsetHeight;let x=Math.min(Math.max(8,r.left),innerWidth-w-8),y=r.bottom+8;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-8);tt.style.left=x+'px';tt.style.top=y+'px'}
 function hideT(){cur=null;tt.classList.remove('on')}
@@ -152,7 +153,6 @@ document.addEventListener('pointerover',e=>{if(e.pointerType!=='mouse')return;co
 document.addEventListener('focusin',e=>{const el=e.target.closest('[data-tip]');if(el)showT(el)});document.addEventListener('focusout',hideT);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-tip]');if(el&&el.tagName!=='A')showT(el);else if(!el)hideT()});
 addEventListener('scroll',hideT,{passive:true});addEventListener('keydown',e=>{if(e.key==='Escape')hideT()});
-aria();
 addEventListener('beforeprint',()=>document.querySelectorAll('details').forEach(d=>d.open=true));
 "#;
 
@@ -466,7 +466,7 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
         o.push_str(&format!("<div><span>{a}</span><b>{b}</b></div>"));
     }
     o.push_str("</div>\n");
-    o.push_str(&format!("<nav class=\"tabs seg\"><button type=\"button\" data-tab=\"r\">{}</button><button type=\"button\" data-tab=\"d\">{}</button></nav>\n", t("Ergebnis", "Result"), t("Details je Gen", "Details per gene")));
+    o.push_str(&format!("<nav class=\"tabs seg\"><label for=\"T-r\">{}</label><label for=\"T-d\">{}</label></nav>\n", t("Ergebnis", "Result"), t("Details je Gen", "Details per gene")));
 
     // ---- tab: result
     o.push_str("<section class=\"tab-r\">\n");
@@ -719,7 +719,9 @@ pub fn render(rep: &Value, part: &Value) -> String {
     let sample = esc(part["head"]["sample"].as_str().unwrap_or(""));
     let crc = esc(&part["head"]["result"]["crc32"].as_str().unwrap_or("").to_uppercase());
     let mut o = format!(
-        "<!DOCTYPE html>\n<html lang=\"{first}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>kir-wgs · {sample}</title>\n<style>{css}\n@page{{@bottom-left{{content:'{sample} · KIR-{crc} · kir-wgs · RUO'}}}}</style></head><body data-lang=\"{first}\" data-tab=\"r\">\n<header class=\"bar\"><div class=\"bar-in\"><div class=\"brand\">PJ Labs <i>·</i> kir-wgs</div><nav class=\"seg lang\"><button type=\"button\" data-set=\"de\">Deutsch</button><button type=\"button\" data-set=\"en\">English</button></nav></div></header>\n"
+        "<!DOCTYPE html>\n<html lang=\"{first}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>kir-wgs · {sample}</title>\n<style>{css}\n@page{{@bottom-left{{content:'{sample} · KIR-{crc} · kir-wgs · RUO'}}}}</style></head><body>\n<input class=\"sw\" type=\"radio\" name=\"lang\" id=\"L-de\" aria-label=\"Deutsch\"{}><input class=\"sw\" type=\"radio\" name=\"lang\" id=\"L-en\" aria-label=\"English\"{}><input class=\"sw\" type=\"radio\" name=\"tab\" id=\"T-r\" aria-label=\"Ergebnis / Result\" checked><input class=\"sw\" type=\"radio\" name=\"tab\" id=\"T-d\" aria-label=\"Details\">\n<header class=\"bar\"><div class=\"bar-in\"><div class=\"brand\">PJ Labs <i>·</i> kir-wgs</div><nav class=\"seg lang\"><label for=\"L-de\">Deutsch</label><label for=\"L-en\">English</label></nav></div></header>\n",
+        if first == "de" { " checked" } else { "" },
+        if first == "en" { " checked" } else { "" }
     );
     o.push_str(&format!("<main lang=\"de\" class=\"l-de\">\n{}</main>\n<main lang=\"en\" class=\"l-en\">\n{}</main>\n", one(rep, part, true), one(rep, part, false)));
     o.push_str("<script>");
@@ -779,6 +781,15 @@ mod tests {
             assert!(h.contains(s), "{s} missing");
         }
         assert!(!h.contains("[kir") && !h.contains("[res") && !h.contains("{ $"), "unresolved message");
+        // language and tabs switch without JavaScript: radio fields with labels, shown and hidden by CSS
+        for id in ["L-de", "L-en", "T-r", "T-d"] {
+            assert_eq!(h.matches(&format!("id=\"{id}\"")).count(), 1, "{id}");
+            assert!(h.contains(&format!("for=\"{id}\"")), "label for {id}");
+        }
+        for css in ["body:has(#L-de:checked) main.l-en", "body:has(#L-en:checked) main.l-de", "body:has(#T-r:checked) section.tab-d", "body:has(#T-d:checked) section.tab-r"] {
+            assert!(h.contains(css), "{css}");
+        }
+        assert!(!h.contains("<button"), "no switch that needs a script");
         std::fs::remove_dir_all(&dir).ok();
     }
 
