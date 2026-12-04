@@ -103,7 +103,7 @@ fn fig_schema() -> String {
     let mut o = vec![format!(r#"<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="{INK}"/></marker></defs>"#)];
     for l in d["lanes"].as_array().unwrap() {
         let y = l["y"].as_f64().unwrap();
-        o.push(text(20.0, y, l["label_en"].as_str().unwrap(), 13.0, "start", GOLD, 500));
+        o.push(text(20.0, y, l["label_en"].as_str().unwrap(), 15.0, "start", GOLD, 500));
         o.push(line(20.0, y + 8.0, 1240.0, y + 8.0, LINE, 1.0));
     }
     let mut boxes: HashMap<String, (f64, f64, f64, f64)> = HashMap::new();
@@ -115,9 +115,9 @@ fn fig_schema() -> String {
         let gold = kind == "data" || kind == "core";
         let dash = if kind == "out" { r#" stroke-dasharray="4 3""# } else { "" };
         o.push(format!(r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="none" stroke="{}" stroke-width="{}"{dash}/>"#, if gold { GOLD } else { INK }, if gold { 2.0 } else { 1.2 }));
-        o.push(text(x + 10.0, y + 22.0, bx["title_en"].as_str().unwrap(), 13.0, "start", INK, 500));
+        o.push(text(x + 8.0, y + 22.0, bx["title_en"].as_str().unwrap(), 15.0, "start", INK, 500));
         for (i, l) in bx["lines_en"].as_array().unwrap().iter().enumerate() {
-            o.push(text(x + 10.0, y + 40.0 + i as f64 * 17.0, l.as_str().unwrap(), 11.5, "start", SUB, 400));
+            o.push(text(x + 8.0, y + 40.0 + i as f64 * 19.0, l.as_str().unwrap(), 15.0, "start", SUB, 400));
         }
     }
     // the same routing as the drawing script and tests/ablauf.rs

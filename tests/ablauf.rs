@@ -78,14 +78,15 @@ fn schema_is_consistent() {
         // German on the page, English in the paper figure (kir-wgs-validate paper), same layout
         assert_eq!(raw["lines"].as_array().unwrap().len(), raw["lines_en"].as_array().unwrap().len(), "{}: lines_en", b.id);
         for (tk, lk) in [("title", "lines"), ("title_en", "lines_en")] {
-            // IBM Plex Mono: 0.6 em per character; title 13 px, lines 11.5 px, 10 px padding
-            let title = raw[tk].as_str().unwrap().chars().count() as f64 * 13.0 * 0.6;
+            // IBM Plex Mono: 0.6 em per character; title and lines 15 units (6 pt in the printed report,
+            // where 1260 units are 510 pt wide), 8 units padding
+            let title = raw[tk].as_str().unwrap().chars().count() as f64 * 15.0 * 0.6;
             assert!(title <= b.w - 16.0, "{}: {tk} too wide", b.id);
             let lines = raw[lk].as_array().unwrap();
             for l in lines {
-                assert!(l.as_str().unwrap().chars().count() as f64 * 11.5 * 0.6 <= b.w - 16.0, "{}: line too wide: {l}", b.id);
+                assert!(l.as_str().unwrap().chars().count() as f64 * 15.0 * 0.6 <= b.w - 16.0, "{}: line too wide: {l}", b.id);
             }
-            let last = if lines.is_empty() { 26.0 } else { 40.0 + (lines.len() - 1) as f64 * 17.0 + 5.0 };
+            let last = if lines.is_empty() { 26.0 } else { 40.0 + (lines.len() - 1) as f64 * 19.0 + 5.0 };
             assert!(last <= b.h, "{}: text too tall", b.id);
         }
     }
