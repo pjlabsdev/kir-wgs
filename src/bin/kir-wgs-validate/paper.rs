@@ -12,8 +12,6 @@ use std::collections::HashMap;
 const INK: &str = "#141413";
 const SUB: &str = "#56544C";
 const LINE: &str = "#D8D5CC";
-const OK: &str = "#2A7350";
-const BAD: &str = "#B3261E";
 const GOLD: &str = "#a88600";
 const GREY: &str = "#9A978E";
 const PALE: &str = "#D9D6CD";
@@ -105,7 +103,7 @@ fn fig_schema() -> String {
     let mut o = vec![format!(r#"<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="{INK}"/></marker></defs>"#)];
     for l in d["lanes"].as_array().unwrap() {
         let y = l["y"].as_f64().unwrap();
-        o.push(text(20.0, y, l["label_en"].as_str().unwrap(), 13.0, "start", GOLD, 500));
+        o.push(text(20.0, y, l["label_en"].as_str().unwrap(), 15.0, "start", GOLD, 500));
         o.push(line(20.0, y + 8.0, 1240.0, y + 8.0, LINE, 1.0));
     }
     let mut boxes: HashMap<String, (f64, f64, f64, f64)> = HashMap::new();
@@ -117,9 +115,9 @@ fn fig_schema() -> String {
         let gold = kind == "data" || kind == "core";
         let dash = if kind == "out" { r#" stroke-dasharray="4 3""# } else { "" };
         o.push(format!(r#"<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="5" fill="none" stroke="{}" stroke-width="{}"{dash}/>"#, if gold { GOLD } else { INK }, if gold { 2.0 } else { 1.2 }));
-        o.push(text(x + 10.0, y + 22.0, bx["title_en"].as_str().unwrap(), 13.0, "start", INK, 500));
+        o.push(text(x + 8.0, y + 22.0, bx["title_en"].as_str().unwrap(), 15.0, "start", INK, 500));
         for (i, l) in bx["lines_en"].as_array().unwrap().iter().enumerate() {
-            o.push(text(x + 10.0, y + 40.0 + i as f64 * 17.0, l.as_str().unwrap(), 11.5, "start", SUB, 400));
+            o.push(text(x + 8.0, y + 40.0 + i as f64 * 19.0, l.as_str().unwrap(), 15.0, "start", SUB, 400));
         }
     }
     // the same routing as the drawing script and tests/ablauf.rs
@@ -141,26 +139,28 @@ fn fig_schema() -> String {
 /// figure 2: distinct 3-digit alleles per gene, missed and extra, kir-wgs against T1K
 fn fig_t1k(e: &Eval, title: &str) -> String {
     let (w, top, rh) = (760.0, 58.0, 19.0);
-    let h = top + rh * GENES.len() as f64 + 40.0;
+    let h = top + rh * GENES.len() as f64 + 62.0;
     let mut o = vec![text(0.0, 14.0, title, 12.0, "start", INK, 500)];
     // two panels: missed (truth not found) and extra (reported, not in the truth)
     let max = GENES.iter().flat_map(|g| ["kir-wgs", "T1K"].map(|t| {
         let k = format!("{t}/{g}");
         (e.g(&k, "distinct3_truth") - e.g(&k, "distinct3_found")).max(e.g(&k, "distinct3_extra"))
     })).max().unwrap().max(1);
-    // whole-number ticks: four steps of a whole size
-    let step = (max + 3) / 4;
-    let max = (step * 4) as f64;
+    // round axis values (steps of 1, 2 or 5 times a power of ten)
+    let tk = ticks(max as f64);
+    let max = tk[tk.len() - 1];
     let (x0, pw) = (110.0, 290.0);
-    for (p, (lab, x)) in [("missed", x0), ("extra", x0 + pw + 40.0)].iter().enumerate() {
-        o.push(text(*x, 40.0, if p == 0 { "missed (in the truth, not reported)" } else { "extra (reported, not in the truth)" }, 10.5, "start", SUB, 500));
-        let _ = lab;
-        o.push(line(*x, top - 6.0, *x, top + rh * GENES.len() as f64, LINE, 1.0));
-        for t in 0..=4 {
-            let v = (step * t) as f64;
+    let yb = top + rh * GENES.len() as f64;
+    for (p, (lab, x)) in [("missed (in the truth, not reported)", x0), ("extra (reported, not in the truth)", x0 + pw + 40.0)].iter().enumerate() {
+        o.push(text(*x, 40.0, &format!("{}  {lab}", ["A", "B"][p]), 10.5, "start", SUB, 500));
+        o.push(line(*x, top - 6.0, *x, yb, LINE, 1.0));
+        o.push(line(*x, yb, *x + pw, yb, LINE, 1.0));
+        for v in &tk {
             let xx = x + pw * v / max;
-            o.push(text(xx, top + rh * GENES.len() as f64 + 14.0, &format!("{v}"), 9.5, "middle", SUB, 400));
+            o.push(line(xx, yb, xx, yb + 4.0, LINE, 1.0));
+            o.push(text(xx, yb + 15.0, &format!("{v:.0}"), 9.5, "middle", SUB, 400));
         }
+        o.push(text(*x + pw / 2.0, yb + 31.0, "distinct 3-digit alleles", 10.0, "middle", SUB, 400));
     }
     for (i, g) in GENES.iter().enumerate() {
         let y = top + rh * i as f64;
@@ -170,8 +170,9 @@ fn fig_t1k(e: &Eval, title: &str) -> String {
             let miss = (e.g(&k, "distinct3_truth") - e.g(&k, "distinct3_found")) as f64;
             let extra = e.g(&k, "distinct3_extra") as f64;
             let yy = y + 2.0 + j as f64 * 7.5;
-            o.push(rect(x0, yy, pw * miss / max, 6.5, c));
-            o.push(rect(x0 + pw + 40.0, yy, pw * extra / max, 6.5, c));
+            // a value of 0 shows as a short mark, so that it is not read as missing
+            o.push(rect(x0, yy, (pw * miss / max).max(1.5), 6.5, c));
+            o.push(rect(x0 + pw + 40.0, yy, (pw * extra / max).max(1.5), 6.5, c));
         }
     }
     let ly = h - 10.0;
@@ -262,10 +263,20 @@ fn fig_time(raw: &str, title: &str) -> String {
 /// figure 3: what kir-wgs reports as certain at 3 digits, per gene (copies with a known protein)
 fn fig_cert(e: &Eval, title: &str) -> String {
     let (w, top, rh) = (760.0, 34.0, 19.0);
-    let h = top + rh * GENES.len() as f64 + 40.0;
+    let h = top + rh * GENES.len() as f64 + 62.0;
     let mut o = vec![text(0.0, 14.0, title, 12.0, "start", INK, 500)];
-    let max = GENES.iter().map(|g| e.g(g, "copies")).max().unwrap().max(1) as f64;
+    let tk = ticks(GENES.iter().map(|g| e.g(g, "copies")).max().unwrap().max(1) as f64);
+    let max = tk[tk.len() - 1];
     let (x0, pw) = (110.0, 560.0);
+    let yb = top + rh * GENES.len() as f64;
+    o.push(line(x0, top - 4.0, x0, yb, LINE, 1.0));
+    o.push(line(x0, yb, x0 + pw, yb, LINE, 1.0));
+    for v in &tk {
+        let xx = x0 + pw * v / max;
+        o.push(line(xx, yb, xx, yb + 4.0, LINE, 1.0));
+        o.push(text(xx, yb + 15.0, &format!("{v:.0}"), 9.5, "middle", SUB, 400));
+    }
+    o.push(text(x0 + pw / 2.0, yb + 31.0, "assembled gene copies", 10.0, "middle", SUB, 400));
     for (i, g) in GENES.iter().enumerate() {
         let y = top + rh * i as f64;
         o.push(text(x0 - 8.0, y + 12.0, g, 10.5, "end", INK, 400));
@@ -274,15 +285,16 @@ fn fig_cert(e: &Eval, title: &str) -> String {
         let open = (e.g(g, "known3") - e.g(g, "cert3")) as f64;
         let new = (e.g(g, "copies") - e.g(g, "known3")) as f64;
         let mut x = x0;
-        for (v, c) in [(right, OK), (wrong, BAD), (open, GREY), (new, PALE)] {
+        // told apart by lightness, not by red against green
+        for (v, c) in [(right, GOLD), (wrong, INK), (open, GREY), (new, PALE)] {
             o.push(rect(x, y + 3.0, pw * v / max, 12.0, c));
             x += pw * v / max;
         }
-        o.push(text(x + 5.0, y + 13.0, &format!("{}", e.g(g, "copies")), 9.5, "start", SUB, 400));
+        o.push(text(x + 5.0, y + 13.0, &format!("n = {}", e.g(g, "copies")), 9.5, "start", SUB, 400));
     }
     let ly = h - 10.0;
     let mut x = x0;
-    for (lab, c) in [("certain, right", OK), ("certain, wrong", BAD), ("not certain", GREY), ("new protein", PALE)] {
+    for (lab, c) in [("certain, right", GOLD), ("certain, wrong", INK), ("not certain", GREY), ("new protein", PALE)] {
         o.push(rect(x, ly - 8.0, 10.0, 8.0, c));
         o.push(text(x + 15.0, ly, lab, 10.0, "start", INK, 400));
         x += 30.0 + lab.len() as f64 * 6.0;

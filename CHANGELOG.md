@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Report figures, second pass: the lettering of the function figure (figure 1) is at least 6 pt in print (15 of 1260 units; before 11.5 and 13), with wider boxes and shorter lines so that every text stays inside its box; docs/ablauf.html has the same layout. No number changes.
+- Report figures: figures 2 and 3 have an x axis with line, round ticks and a title with unit; a value of 0 in figure 2 shows as a short mark, its panels are named A and B; figure 3 tells its four groups apart by lightness (gold, black, grey, light grey) instead of green against red and gives n per gene. No number changes.
 - Result page: the accent colour is the gold of the software report (#a88600; text accent #8a6e00, in the dark scheme #d7af00) instead of terracotta, as in all PJ Labs tools. The result files are unchanged.
 - README: current release, links to the report and the research page, MCP server and `hla-wgs kir-ligands` named; the ORCID entry stood twice in this list.
 - Author ORCID (0009-0001-3351-1179) in `CITATION.cff`, `.zenodo.json`, README, the result page footer and the software report.
