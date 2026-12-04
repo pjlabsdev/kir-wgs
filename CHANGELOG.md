@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Author ORCID (0009-0001-3351-1179) in `CITATION.cff`, `.zenodo.json`, README, the result page footer and the software report.
 - DOI of kir-wgs on Zenodo in README, CITATION.cff, the result page and the software report.
 - Software report: 95 % intervals for the shares of wrong certain statements and of alleles found; the unseen share of wrong certain statements is given with those of development and check instead of "held"; Methods name the quality filter of the T1K calls. No number changes.
 - Software report set in two text columns, with the DOI in its head; figures and the table keep the full width.
