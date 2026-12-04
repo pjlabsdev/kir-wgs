@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Result page: the accent colour is the gold of the software report (#a88600; text accent #8a6e00, in the dark scheme #d7af00) instead of terracotta, as in all PJ Labs tools. The result files are unchanged.
 - README: current release, links to the report and the research page, MCP server and `hla-wgs kir-ligands` named; the ORCID entry stood twice in this list.
 - Author ORCID (0009-0001-3351-1179) in `CITATION.cff`, `.zenodo.json`, README, the result page footer and the software report.
 - Result page: language and tab switch without a script (radio buttons and CSS), so the page also works where scripts are blocked; the script only remembers the language. The result files are unchanged.
