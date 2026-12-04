@@ -84,3 +84,5 @@ MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
 
 Jungwirth P. kir-wgs: KIR copy number and allele typing from whole-genome sequencing with a per-copy
 statement of what is certain. 2026. https://doi.org/10.5281/zenodo.24661388 (all versions)
+
+Author: Peter Jungwirth, PJ Labs, ORCID [0009-0001-3351-1179](https://orcid.org/0009-0001-3351-1179)

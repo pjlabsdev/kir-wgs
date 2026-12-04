@@ -27,7 +27,7 @@
 #v(0.6em)
 #text(size: 15pt, weight: 500)[«title»]
 #v(0.3em)
-*Peter Jungwirth, MSc* · PJ Labs, Austria \
+*Peter Jungwirth, MSc* · PJ Labs, Austria · ORCID 0009-0001-3351-1179 \
 #text(size: 7.6pt, fill: rgb("#56544C"))[Software: https://github.com/pjlabsdev/kir-wgs · DOI: «doi» · Licence: MIT]
 
 #v(0.6em)
