@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Report figures: figures 2 and 3 have an x axis with line, round ticks and a title with unit; a value of 0 in figure 2 shows as a short mark, its panels are named A and B; figure 3 tells its four groups apart by lightness (gold, black, grey, light grey) instead of green against red and gives n per gene. No number changes.
 - Result page: the accent colour is the gold of the software report (#a88600; text accent #8a6e00, in the dark scheme #d7af00) instead of terracotta, as in all PJ Labs tools. The result files are unchanged.
 - README: current release, links to the report and the research page, MCP server and `hla-wgs kir-ligands` named; the ORCID entry stood twice in this list.
 - Author ORCID (0009-0001-3351-1179) in `CITATION.cff`, `.zenodo.json`, README, the result page footer and the software report.
