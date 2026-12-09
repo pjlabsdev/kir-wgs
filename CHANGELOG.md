@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Test `tests/readme.rs`: the result tables of README.md (78 development, 145 check and 57 unseen samples: copy number, alleles per copy, certain but wrong, distinct alleles found and extra for kir-wgs and T1K) and the run-time sentence must equal `validation/results/*/eval.tsv` and `timing/timing.tsv`, so that no old number stays behind after a new measurement. No number changes.
 - Report figures, second pass: the lettering of the function figure (figure 1) is at least 6 pt in print (15 of 1260 units; before 11.5 and 13), with wider boxes and shorter lines so that every text stays inside its box; docs/ablauf.html has the same layout. No number changes.
 - Report figures: figures 2 and 3 have an x axis with line, round ticks and a title with unit; a value of 0 in figure 2 shows as a short mark, its panels are named A and B; figure 3 tells its four groups apart by lightness (gold, black, grey, light grey) instead of green against red and gives n per gene. No number changes.
 - Result page: the accent colour is the gold of the software report (#a88600; text accent #8a6e00, in the dark scheme #d7af00) instead of terracotta, as in all PJ Labs tools. The result files are unchanged.
