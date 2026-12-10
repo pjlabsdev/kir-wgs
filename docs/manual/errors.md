@@ -18,7 +18,7 @@ there has a section here.
 | [KW-E014](#kw-e014) | input damaged |
 | [KW-E015](#kw-e015) | input not readable |
 | [KW-E016](#kw-e016) | FASTQ format error |
-| [KW-E017](#kw-e017) | reference missing for CRAM |
+| [KW-E017](#kw-e017) | reference needed for this CRAM |
 | [KW-E018](#kw-e018) | too few reads of the KIR region |
 | [KW-E020](#kw-e020) | results cannot be written |
 | [KW-E021](#kw-e021) | result file unreadable |
@@ -108,11 +108,11 @@ there has a section here.
 
 ## KW-E017
 
-**What:** reference missing for CRAM.
+**What:** reference needed for this CRAM.
 
-**Usual cause:** the CRAM file needs the reference FASTA it was compressed against, with its .fai index.
+**Usual cause:** the CRAM was compressed against a reference whose KIR part is not built into kir-wgs (neither GRCh38 nor GRCh37), or a read needs reference bases outside the built-in windows, or the given reference FASTA or its .fai is missing.
 
-**What to do:** give the reference FASTA as last argument and create its index with samtools faidx.
+**What to do:** give the reference FASTA the CRAM was made with as last argument and create its index with samtools faidx.
 
 ## KW-E018
 

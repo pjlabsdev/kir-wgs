@@ -77,6 +77,8 @@ pub struct Collector {
     flank_counts: Vec<u32>,
     pairs: Vec<Pair>,
     total: usize,
+    /// `kir-wgs extract`: every pair goes here as interleaved FASTQ instead of being kept
+    dump: Option<Box<dyn std::io::Write>>,
 }
 
 const FLANK: u16 = u16::MAX;
@@ -107,12 +109,25 @@ impl Collector {
             flank_counts: vec![0u32; db.flank_kmers.len()],
             pairs: vec![],
             total: 0,
+            dump: None,
         }
+    }
+
+    /// a collector that writes every pair as interleaved FASTQ (Phred+33) and keeps nothing
+    pub fn dump(w: Box<dyn std::io::Write>) -> Collector {
+        Collector { cn_at: Default::default(), recruit: Default::default(), min_hits: 0, gene_counts: vec![], flank_counts: vec![], pairs: vec![], total: 0, dump: Some(w) }
     }
 
     /// one read pair in sequencing orientation (bases in any case)
     pub fn add(&mut self, name: &str, s1: &[u8], q1: &[u8], s2: &[u8], q2: &[u8]) {
         self.total += 1;
+        if let Some(w) = self.dump.as_mut() {
+            for (s, q) in [(s1, q1), (s2, q2)] {
+                let q: Vec<u8> = q.iter().map(|q| q + 33).collect();
+                writeln!(w, "@{name}\n{}\n+\n{}", String::from_utf8_lossy(s), String::from_utf8_lossy(&q)).expect("write FASTQ");
+            }
+            return;
+        }
         let mut keep = false;
         for s in [s1, s2] {
             let mut hits = 0;

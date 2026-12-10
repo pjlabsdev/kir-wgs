@@ -1,5 +1,6 @@
 //! kir-wgs: KIR typing from whole-genome sequencing reads.
 pub mod bamin;
+pub mod refpack;
 pub mod cn;
 pub mod db;
 pub mod details;

@@ -5,8 +5,10 @@
 
 `DBDIR` is the folder built by [build-db](build-db.md). The reads are paired short reads of a whole
 genome (Illumina, 2 x 150 bp, about 30x). FASTQ files may be plain or gzip. A BAM or CRAM needs its
-index next to it (`.bai`, `.csi` or `.crai`); a CRAM also needs the reference FASTA it was
-compressed against, with its `.fai` index, as last argument. `threads` is 4 when not given.
+index next to it (`.bai`, `.csi` or `.crai`). A CRAM against GRCh38 or GRCh37 is decoded with the
+reference built into the program ([build-refpack](build-refpack.md)); only a CRAM against another
+reference needs the reference FASTA it was compressed against, with its `.fai` index, as last
+argument. `threads` is 4 when not given.
 `--trace GENE[,GENE]` follows these genes in detail in the [run log](log.md).
 
 ## What happens

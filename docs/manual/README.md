@@ -8,6 +8,8 @@ environment switch is documented, and that every link in the manual and in the R
 
 | Command | Page |
 |---|---|
+| `kir-wgs build-refpack OUT.bin.gz GENOME.fa...` | [Building the built-in CRAM reference](build-refpack.md) |
+| `kir-wgs extract INPUT.bam\|cram [REF.fa]` | [Extracting the input reads](extract.md) |
 | `kir-wgs DBDIR R1.fq.gz R2.fq.gz OUTPREFIX [threads]`, `kir-wgs DBDIR INPUT.bam\|cram OUTPREFIX [threads] [REF.fa]` | [Typing](typing.md) |
 | `kir-wgs build-db kir.dat DBDIR` | [Building the database](build-db.md) |
 | `kir-wgs html PREFIX.json` | [Result page again](html.md) |
