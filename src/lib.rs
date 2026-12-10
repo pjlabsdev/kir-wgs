@@ -2,6 +2,7 @@
 pub mod bamin;
 pub mod cn;
 pub mod db;
+pub mod details;
 pub mod errors;
 pub mod html;
 pub mod kern;

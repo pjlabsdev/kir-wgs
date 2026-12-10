@@ -59,5 +59,5 @@ the schema, IPD-KIR release and number of alleles of that database folder.
 - `kir-wgs://manual/index` and one resource per page of the [manual](README.md), named like the
   page (`kir-wgs://manual/typing`, `.../log`, `.../errors`, `.../switches`, ...), and
   `kir-wgs://manual/output` for the [output formats](../output.md)
-- `file://PREFIX.json`, `.report.json`, `.tsv`, `.html`, `.log.jsonl`, `.log.txt` of the runs this
+- `file://PREFIX.json`, `.details.json`, `.report.json`, `.tsv`, `.html`, `.log.jsonl`, `.log.txt` of the runs this
   server started; other files cannot be read through the server

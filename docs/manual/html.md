@@ -10,7 +10,8 @@ also works where scripts are off); the script only remembers the language. It ha
 report number, input, run time, software, database, flank depth, quality) and two tabs. The tab
 *Result* holds summary cards, a gene map of the KIR region, a table of every gene with the alleles
 of its copies (supported digits in colour, the rest grey), the key findings, a plot of the copy
-ratio of every gene against whole numbers, the resolution chart, quality, method, validation,
+ratio of every gene against whole numbers (with `PREFIX.details.json` next to it: a box plot per gene of
+the copies each 31-mer estimates, the flank box as the reference of two copies, n per gene), the resolution chart, quality, method, validation,
 limits and references. The tab *Details per gene* shows for every gene copy a diagram of the allele
 name (digits 1–3 protein, 4–5 coding, 6–7 outside the coding sequence, each supported or not). All
 graphics are inline SVG. It shows every value of `PREFIX.json`: the copy number

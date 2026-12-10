@@ -224,11 +224,15 @@ fn run(a: &[String], trace: Vec<String>) {
     if let Err(e) = kirwgs::output::write(&out, &res) {
         errors::fail("KW-E020", &e);
     }
+    // the measurements behind the copy number for the box plots (genome.kir.details.v1)
+    if let Err(e) = kirwgs::details::write(&out, &kirwgs::details::build(&db, &inp, fm)) {
+        errors::fail("KW-E020", &e);
+    }
     // the report part for the overall report of Genome (genome.report.v1) and the page, from PREFIX.json
     if let Err(e) = kirwgs::html::write(&out) {
         errors::fail("KW-E020", &format!("cannot write the result page: {e}"));
     }
-    let outputs: Vec<String> = ["tsv", "json", "report.json", "html"].iter().map(|e| format!("{}.{e}", base(&out))).collect();
+    let outputs: Vec<String> = ["tsv", "json", "details.json", "report.json", "html"].iter().map(|e| format!("{}.{e}", base(&out))).collect();
     st.end(json!({"files": outputs.len()}));
     log("total");
     runlog::finish(true, outputs);

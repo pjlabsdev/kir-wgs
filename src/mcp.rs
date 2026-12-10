@@ -219,7 +219,7 @@ impl Server {
     fn resources(&self) -> Value {
         let mut v: Vec<Value> = PAGES.iter().map(|(n, _)| json!({"uri": format!("kir-wgs://manual/{n}"), "name": format!("manual: {n}"), "mimeType": "text/markdown"})).collect();
         for (id, r) in &self.runs {
-            for (ext, mime) in [("json", "application/json"), ("report.json", "application/json"), ("tsv", "text/tab-separated-values"), ("log.jsonl", "application/jsonl"), ("log.txt", "text/plain")] {
+            for (ext, mime) in [("json", "application/json"), ("details.json", "application/json"), ("report.json", "application/json"), ("tsv", "text/tab-separated-values"), ("log.jsonl", "application/jsonl"), ("log.txt", "text/plain")] {
                 let p = format!("{}.{ext}", r.prefix);
                 if std::path::Path::new(&p).is_file() {
                     v.push(json!({"uri": format!("file://{}", abs(&p)), "name": format!("{id}: {ext}"), "mimeType": mime}));
@@ -238,7 +238,7 @@ impl Server {
         // only the result and log files of runs started here
         let ok = self.runs.values().any(|r| {
             let rp = abs(&r.prefix);
-            ["json", "report.json", "tsv", "html", "log.jsonl", "log.txt"].iter().any(|e| p == format!("{rp}.{e}"))
+            ["json", "details.json", "report.json", "tsv", "html", "log.jsonl", "log.txt"].iter().any(|e| p == format!("{rp}.{e}"))
         });
         if !ok {
             return Err("only the result and log files of runs started by this server can be read".into());
