@@ -1,6 +1,10 @@
 use kirwgs::{db, errors, runlog};
 use serde_json::json;
 
+mod update;
+
+const TOOL: update::Tool = update::Tool { name: "kir-wgs", repo: "pjlabsdev/kir-wgs", no_update: "KIR_WGS_NO_UPDATE", lang: "KIR_WGS_LANG", version: env!("CARGO_PKG_VERSION") };
+
 fn usage() -> ! {
     eprintln!(
         "kir-wgs {}
@@ -11,6 +15,7 @@ fn usage() -> ! {
   kir-wgs report PREFIX.json [--text de|en]   (report part PREFIX.report.json again, optionally as text)
   kir-wgs diag OUTPREFIX   (run log and version as OUTPREFIX.diag.tar for a bug report)
   kir-wgs mcp   (MCP server over stdio for Claude and other agents)
+  kir-wgs update [--check]   (newer release from GitHub into the folder of this program)
   (--trace GENE[,GENE] follows these genes in detail in the run log)",
         env!("CARGO_PKG_VERSION")
     );
@@ -96,6 +101,8 @@ fn main() {
             None => errors::fail("KW-E001", "usage: kir-wgs --check-db DBDIR"),
         },
         Some("diag") => runlog::diag(&a[2..]),
+        // newer release from GitHub into the folder of this program (--check: only look)
+        Some("update") => update::run(&TOOL, &a[2..]),
         Some("mcp") => kirwgs::mcp::run(),
         Some("html") => kirwgs::html::run(&a[2..]),
         Some("report") => kirwgs::report::run(&a[2..]),
@@ -129,6 +136,8 @@ fn run(a: &[String], trace: Vec<String>) {
     let (input, out, ti) = if aligned { (Input::Aligned(a[2].clone(), a.get(5).cloned()), a[3].clone(), 4) } else { (Input::Fastq(a[2].clone(), a[3].clone()), a[4].clone(), 5) };
     let threads: usize = a.get(ti).and_then(|x| x.parse().ok()).unwrap_or(4).max(1);
     // the run log starts first, so that a failed check is in it too (when the folder is writable)
+    // in a terminal: offer a newer release before the run (KIR_WGS_NO_UPDATE=1 switches it off)
+    update::on_start(&TOOL);
     let _ = runlog::start(&out);
     preflight(&a[1], &input, &out);
     if !runlog::active() {

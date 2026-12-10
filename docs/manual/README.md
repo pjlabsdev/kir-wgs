@@ -13,6 +13,7 @@ environment switch is documented, and that every link in the manual and in the R
 | `kir-wgs html PREFIX.json` | [Result page again](html.md) |
 | `kir-wgs report PREFIX.json [--text de\|en]` | [Report part for Genome](report.md) |
 | `kir-wgs diag OUTPREFIX` | [Diagnostic package](diag.md) |
+| `kir-wgs update [--check]` | [Update](update.md) |
 | `kir-wgs mcp` | [MCP server for agents](mcp.md) |
 | `kir-wgs --version` (or `-V`) | the version of the program |
 | `kir-wgs --check-db` DBDIR | whether this program can read the database (exit code 0), used by the [start file](start-file.md) |
