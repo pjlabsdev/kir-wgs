@@ -6,6 +6,7 @@ Every typing run writes, next to `OUTPREFIX`:
 |---|---|
 | `PREFIX.tsv` | one line per gene copy, and one line for every gene without copies |
 | `PREFIX.json` | the same as JSON, schema `genome.kir.v1` |
+| `PREFIX.details.json` | the measurements behind the copy number for the box plots of the page, schema `genome.kir.details.v1` (below) |
 | `PREFIX.report.json` | the report part for Genome ([report](manual/report.md)) |
 | `PREFIX.html` | the result page in German and English ([html](manual/html.md)) |
 | `PREFIX.log.jsonl`, `PREFIX.log.txt` | the [run log](manual/log.md) |
@@ -39,3 +40,20 @@ Every typing run writes, next to `OUTPREFIX`:
 KIR names have up to 7 digits: 3 for the protein, 2 for the coding sequence, 2 for the rest of the gene
 (`KIR2DL1*0030201`). A certain name `KIR2DL1*003` means: every allele not ruled out has the protein
 003.
+
+## PREFIX.details.json (genome.kir.details.v1)
+
+A file of its own since 1.1.0, so that `PREFIX.json` (`genome.kir.v1`) stays as shipped. Each
+31-mer estimates the copies on its own: 2 × its count / the flank median.
+
+| Field | Content |
+|---|---|
+| `schema`, `version` | `genome.kir.details.v1`, the version |
+| `flank_median` | median count of the flank 31-mers (two copies), as `flank_depth` in `PREFIX.json` |
+| `flank` | the flank 31-mers themselves: `n`, `box`, `outside` (median 2 by definition) |
+| `genes[]` | per copy-number group of `copy_number[]`: `gene`, `n` (31-mers), `box`, `outside` |
+
+`box` is a box plot after Tukey: lower whisker, 25 %, median, 75 %, upper whisker. Quartiles are
+interpolated between neighbouring values; the whiskers end at the furthest value within 1.5 × the
+interquartile range; `outside` counts the values beyond them. The median of a gene is its `ratio`
+in `PREFIX.json`. Results of 1.0.0 have no such file; `kir-wgs html` then draws the dots only.

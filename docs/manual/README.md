@@ -22,7 +22,7 @@ environment switch is documented, and that every link in the manual and in the R
 
 | File | Page |
 |---|---|
-| `PREFIX.tsv`, `PREFIX.json` (`genome.kir.v1`), `PREFIX.html` | [Output](../output.md) |
+| `PREFIX.tsv`, `PREFIX.json` (`genome.kir.v1`), `PREFIX.details.json` (`genome.kir.details.v1`), `PREFIX.html` | [Output](../output.md) |
 | `PREFIX.report.json` (`genome.report.v1`) | [Report part](report.md) |
 | `PREFIX.log.jsonl`, `PREFIX.log.txt` | [Run log](log.md) |
 | error codes `KW-Ennn` | [Error codes](errors.md) |

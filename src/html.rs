@@ -120,6 +120,9 @@ svg.fdia .br.off,svg.fdia .ln.off{stroke:var(--line);stroke-dasharray:3 3}svg.fd
 svg.fdia .lb{font:400 12px 'IBM Plex Mono',ui-monospace,monospace;fill:var(--mut)}svg.fdia .lb.off{fill:var(--soft-fg)}
 svg .ax{font-size:11px;fill:var(--soft-fg)}svg .axt{font-size:11px;fill:var(--soft-fg);letter-spacing:.06em}
 svg .grid{stroke:var(--line);stroke-width:1}svg .band{fill:var(--soft)}
+svg .axl{stroke:var(--soft-fg);stroke-width:1}svg .ax.n{font-size:10px}
+svg .bx .wh{stroke:var(--f4);stroke-width:1.4}svg .bx .bb{fill:color-mix(in srgb,var(--f4) 28%,var(--surface));stroke:var(--f4);stroke-width:1.4}svg .bx .md{stroke:var(--fg);stroke-width:2}
+svg .bx.ref .wh,svg .bx.ref .bb{stroke:var(--soft-fg)}svg .bx.ref .bb{fill:var(--soft)}
 svg .dot.ok{fill:var(--okdot)}svg .dot.bad{fill:var(--warn)}svg .dot.zero{fill:var(--surface);stroke:var(--soft-fg);stroke-width:1.4}
 svg .vl{font-size:11px;fill:var(--mut);font-weight:500}svg .vl.bad{fill:var(--warn)}
 svg .gb{stroke-width:1.4}svg .gb.a{fill:color-mix(in srgb,var(--f4) 16%,var(--surface));stroke:var(--f4)}svg .gb.b{fill:color-mix(in srgb,var(--acc) 18%,var(--surface));stroke:var(--acc)}svg .gb.no{fill:none;stroke:var(--line);stroke-dasharray:4 3}
@@ -128,7 +131,7 @@ svg .sep{stroke:var(--soft-fg);stroke-dasharray:2 3}svg .fw{stroke:var(--fg);str
 svg .rb.r-gene{fill:var(--soft-fg)}svg .rb.r-3{fill:var(--f1)}svg .rb.r-5{fill:var(--f2)}svg .rb.r-7{fill:var(--f3)}
 .keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11px;color:var(--soft-fg);margin:6px 0 4px}.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px;border:1.4px solid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .keys i.a{background:color-mix(in srgb,var(--f4) 16%,var(--surface));border-color:var(--f4)}.keys i.b{background:color-mix(in srgb,var(--acc) 18%,var(--surface));border-color:var(--acc)}.keys i.no{border-color:var(--line);border-style:dashed}.keys i.fw{border:0;border-top:2px solid var(--fg);border-radius:0;height:6px}
-.keys i.ok{background:var(--okdot);border-color:var(--okdot);border-radius:50%}.keys i.bad{background:var(--warn);border-color:var(--warn);border-radius:50%}.keys i.band{background:var(--soft);border-color:var(--line)}
+.keys i.ok{background:var(--okdot);border-color:var(--okdot);border-radius:50%}.keys i.bad{background:var(--warn);border-color:var(--warn);border-radius:50%}.keys i.band{background:var(--soft);border-color:var(--line)}.keys i.bxk{background:color-mix(in srgb,var(--f4) 28%,var(--surface));border-color:var(--f4)}
 .prose{padding:8px 20px}.prose p,.prose li{margin:10px 0;color:var(--mut);font-size:13px;line-height:1.65}.prose ul{padding-left:18px}
 .tip{cursor:help;text-decoration:underline dotted color-mix(in srgb,var(--soft-fg) 70%,transparent);text-underline-offset:3px;text-decoration-thickness:1px;outline:none}.tip:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:3px}
 #tt{position:fixed;z-index:50;max-width:min(420px,calc(100vw - 24px));background:var(--fg);color:var(--bg);font:400 11.5px/1.55 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:0;text-transform:none;white-space:pre-line;padding:10px 12px;border-radius:10px;box-shadow:0 8px 28px rgba(20,20,19,.22);pointer-events:none;opacity:0;transform:translateY(2px);transition:opacity 120ms var(--ease),transform 120ms var(--ease)}#tt.on{opacity:1;transform:none}
@@ -338,18 +341,24 @@ fn gene_map(rep: &Value, de: bool) -> String {
 
 /// the copy-number ratio of every gene against whole numbers, with the band of ±0.3 in which
 /// the copy number counts as certain
-fn cn_plot(rep: &Value, de: bool) -> String {
+fn cn_plot(rep: &Value, det: Option<&Value>, de: bool) -> String {
     let cn = rep["copy_number"].as_array().cloned().unwrap_or_default();
     if cn.is_empty() {
         return String::new();
     }
-    let max = cn.iter().filter_map(|c| c["ratio"].as_f64()).fold(0.0, f64::max);
+    // the box of each gene from PREFIX.details.json (same order and names as copy_number); the
+    // flank box comes first, as the reference of two copies
+    let boxes: Vec<Value> = det.and_then(|d| d["genes"].as_array().cloned()).unwrap_or_default();
+    let gbox = |g: &str| boxes.iter().find(|b| b["gene"] == g).cloned();
+    let flank = det.map(|d| d["flank"].clone()).filter(|f| f["box"].is_array());
+    let max = cn.iter().filter_map(|c| c["ratio"].as_f64()).chain(boxes.iter().filter_map(|b| b["box"][4].as_f64())).chain(flank.iter().filter_map(|f| f["box"][4].as_f64())).fold(0.0, f64::max);
     let ymax = (max + 0.5).ceil().max(4.0);
-    let (w, h, l, r, t, b) = (960.0, 270.0, 46.0, 10.0, 16.0, 44.0);
+    let (w, h, l, r, t, b) = (960.0, if det.is_some() { 286.0 } else { 270.0 }, 46.0, 10.0, 16.0, if det.is_some() { 60.0 } else { 44.0 });
     let pw = w - l - r;
     let ph = h - t - b;
     let y = |v: f64| t + ph * (1.0 - v / ymax);
-    let step = pw / cn.len() as f64;
+    let cols = cn.len() + usize::from(flank.is_some());
+    let step = pw / cols as f64;
     let mut s = format!("<svg viewBox=\"0 0 {w} {h}\" width=\"{w}\" role=\"img\" aria-label=\"{}\">", if de { "Kopienverhältnis je Gen" } else { "Copy-number ratio per gene" });
     for k in 0..=ymax as u32 {
         let k = k as f64;
@@ -357,37 +366,90 @@ fn cn_plot(rep: &Value, de: bool) -> String {
         s.push_str(&format!("<rect class=\"band\" x=\"{l}\" y=\"{:.1}\" width=\"{pw}\" height=\"{:.1}\"/>", y(hi), y(lo) - y(hi)));
         s.push_str(&format!("<line class=\"grid\" x1=\"{l}\" y1=\"{0:.1}\" x2=\"{1}\" y2=\"{0:.1}\"/><text class=\"ax\" x=\"{2}\" y=\"{3:.1}\" text-anchor=\"end\">{k}</text>", y(k), l + pw, l - 8.0, y(k) + 4.0));
     }
+    // axis line and ticks on the left
+    s.push_str(&format!("<line class=\"axl\" x1=\"{l}\" y1=\"{t}\" x2=\"{l}\" y2=\"{:.1}\"/>", t + ph));
+    for k in 0..=ymax as u32 {
+        s.push_str(&format!("<line class=\"axl\" x1=\"{:.1}\" y1=\"{1:.1}\" x2=\"{l}\" y2=\"{1:.1}\"/>", l - 4.0, y(k as f64)));
+    }
     s.push_str(&format!(
         "<text class=\"axt\" transform=\"translate(12 {:.1}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         t + ph / 2.0,
         if de { "KOPIENVERHÄLTNIS" } else { "COPY RATIO" }
     ));
+    let nlab = |b: &Value| if b["n"].is_u64() { format!("n={}", b["n"]) } else { String::new() };
+    let mut col = 0usize;
+    if let Some(f) = &flank {
+        let cx = l + 0.5 * step;
+        let tip = if de { format!("Flanke · {} 31-mere · Median {:.2} (zwei Kopien) · {} außerhalb der Antennen", f["n"], num(&f["box"][2]), f["outside"]).replace('.', ",") } else { format!("flank · {} 31-mers · median {:.2} (two copies) · {} outside the whiskers", f["n"], num(&f["box"][2]), f["outside"]) };
+        s.push_str(&format!("<g><title>{}</title>{}</g>", esc(&tip), boxmark(cx, (step * 0.5).min(26.0), &f["box"], &y, " ref")));
+        s.push_str(&format!("<text class=\"ax\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text><text class=\"ax n\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>", t + ph + 18.0, if de { "Flanke" } else { "flank" }, t + ph + 33.0, nlab(f)));
+        col = 1;
+    }
     for (i, c) in cn.iter().enumerate() {
         let g = c["gene"].as_str().unwrap_or("");
         let ratio = c["ratio"].as_f64().unwrap_or(0.0);
         let n = c["copies"].as_u64().unwrap_or(0);
         let sure = c["certain"].as_bool().unwrap_or(false);
-        let cx = l + (i as f64 + 0.5) * step;
+        let cx = l + ((i + col) as f64 + 0.5) * step;
         let cls = if !sure { "bad" } else if n == 0 { "zero" } else { "ok" };
         let title = if de {
             format!("{g} · Verhältnis {ratio:.2} · Kopien {n} · {}", if sure { "sicher" } else { "unsicher: 0,3 oder mehr von einer ganzen Zahl" })
         } else {
             format!("{g} · ratio {ratio:.2} · copies {n} · {}", if sure { "certain" } else { "uncertain: 0.3 or more from a whole number" })
         };
+        let bx = gbox(g);
+        let title = match &bx {
+            Some(b) if b["box"].is_array() => {
+                let q: Vec<String> = (0..5).map(|i| format!("{:.2}", num(&b["box"][i]))).collect();
+                if de {
+                    format!("{title}\n{} 31-mere · Antennen {}–{} · Kasten {}–{} · Median {} · {} außerhalb der Antennen", b["n"], q[0], q[4], q[1], q[3], q[2], b["outside"]).replace('.', ",")
+                } else {
+                    format!("{title}\n{} 31-mers · whiskers {}–{} · box {}–{} · median {} · {} outside the whiskers", b["n"], q[0], q[4], q[1], q[3], q[2], b["outside"])
+                }
+            }
+            _ => title,
+        };
+        let bm = bx.as_ref().map(|b| boxmark(cx, (step * 0.5).min(26.0), &b["box"], &y, "")).unwrap_or_default();
         s.push_str(&format!(
-            "<g><title>{}</title><line class=\"grid\" x1=\"{cx:.1}\" y1=\"{:.1}\" x2=\"{cx:.1}\" y2=\"{:.1}\" stroke-dasharray=\"2 3\"/><circle class=\"dot {cls}\" cx=\"{cx:.1}\" cy=\"{:.1}\" r=\"5.5\"/><text class=\"vl{}\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{ratio:.2}</text><text class=\"ax\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text></g>",
+            "<g><title>{}</title><line class=\"grid\" x1=\"{cx:.1}\" y1=\"{:.1}\" x2=\"{cx:.1}\" y2=\"{:.1}\" stroke-dasharray=\"2 3\"/>{bm}<circle class=\"dot {cls}\" cx=\"{cx:.1}\" cy=\"{:.1}\" r=\"5.5\"/><text class=\"vl{}\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"{}\">{ratio:.2}</text><text class=\"ax\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>{}</g>",
             esc(&title),
             y(ratio) + 7.0,
             t + ph,
             y(ratio),
             if sure { "" } else { " bad" },
-            y(ratio) - 10.0,
+            cx,
+            // above the upper whisker, so that the value never covers the box
+            bx.as_ref().and_then(|b| b["box"][4].as_f64()).map_or(y(ratio), |top| y(top.max(ratio))) - 10.0,
+            "middle",
             t + ph + 18.0,
-            esc(short(g))
+            esc(short(g)),
+            bx.map(|b| format!("<text class=\"ax n\" x=\"{cx:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{}</text>", t + ph + 33.0, nlab(&b))).unwrap_or_default()
         ));
     }
     s.push_str(&format!("<text class=\"axt\" x=\"{:.1}\" y=\"{}\" text-anchor=\"middle\">{}</text></svg>", l + pw / 2.0, h - 4.0, if de { "GEN (KIR…)" } else { "GENE (KIR…)" }));
     s
+}
+
+/// one box of a box plot at x (centre) with width w, from the five values of details::tukey:
+/// whiskers to the furthest value within 1.5 x the box, box 25 % to 75 %, line at the median
+fn boxmark(x: f64, w: f64, q: &Value, y: &dyn Fn(f64) -> f64, cls: &str) -> String {
+    let v: Vec<f64> = q.as_array().map(|a| a.iter().map(num).collect()).unwrap_or_default();
+    if v.len() != 5 {
+        return String::new();
+    }
+    let (x0, hw) = (x - w / 2.0, w / 2.0);
+    format!(
+        "<g class=\"bx{cls}\"><line class=\"wh\" x1=\"{x:.1}\" y1=\"{:.1}\" x2=\"{x:.1}\" y2=\"{:.1}\"/><line class=\"wh\" x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/><line class=\"wh\" x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/><rect class=\"bb\" x=\"{x0:.1}\" y=\"{:.1}\" width=\"{w:.1}\" height=\"{:.1}\" rx=\"2\"/><line class=\"md\" x1=\"{x0:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/></g>",
+        y(v[0]), y(v[4]),
+        x - hw / 2.0, y(v[0]), x + hw / 2.0, y(v[0]),
+        x - hw / 2.0, y(v[4]), x + hw / 2.0, y(v[4]),
+        y(v[3]), (y(v[1]) - y(v[3])).max(1.0),
+        y(v[2]), x0 + w, y(v[2])
+    )
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(0.0)
 }
 
 /// gene copies per certain resolution as horizontal bars in the colours of the name fields
@@ -415,7 +477,7 @@ fn res_chart(xs: &[Value], ys: &[Value], label: &dyn Fn(&str) -> String) -> Stri
     s
 }
 
-fn one(rep: &Value, part: &Value, de: bool) -> String {
+fn one(rep: &Value, part: &Value, det: Option<&Value>, de: bool) -> String {
     let m = part["messages"][if de { "de" } else { "en" }].as_str().unwrap_or("").to_string();
     let r = |t: &Value| esc(&crate::report::resolve(&m, t));
     let k = |key: &str| r(&json!({"key": key}));
@@ -578,16 +640,29 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
     o.push_str("</ul></div>\n");
 
     // copy-number plot
-    o.push_str(&format!("<h2>{}</h2>\n<div class=\"panel fig\">{}", k("table-cn"), cn_plot(rep, de)));
+    o.push_str(&format!("<h2>{}</h2>\n<div class=\"panel fig\">{}", k("table-cn"), cn_plot(rep, det, de)));
     o.push_str(&format!(
-        "<div class=\"keys\"><span><i class=\"ok\"></i>{}</span><span><i class=\"bad\"></i>{}</span><span><i class=\"band\"></i>{}</span></div><p class=\"note\">{}</p></div>\n",
+        "<div class=\"keys\"><span><i class=\"ok\"></i>{}</span><span><i class=\"bad\"></i>{}</span><span><i class=\"band\"></i>{}</span>{}</div><p class=\"note\">{}{}</p></div>\n",
         t("Kopienzahl sicher", "copy number certain"),
         t("Kopienzahl unsicher", "copy number uncertain"),
         t("weniger als 0,3 von einer ganzen Zahl", "less than 0.3 from a whole number"),
+        if det.is_some() {
+            format!("<span><i class=\"bxk\"></i>{}</span>", t("Kopien je 31-mer: Kasten 25–75 %, Strich Median, Antennen bis zum äußersten Wert innerhalb 1,5 × Kastenlänge", "copies per 31-mer: box 25–75 %, line median, whiskers to the furthest value within 1.5 × the box length"))
+        } else {
+            String::new()
+        },
         t(
             "Kopienverhältnis: Median-Tiefe der genspezifischen 31-mere geteilt durch die Tiefe der Flanken, mal zwei. Die Kopienzahl ist die nächste ganze Zahl; sie gilt als sicher, wenn das Verhältnis im grauen Band liegt.",
             "Copy ratio: median depth of the gene-specific 31-mers divided by the flank depth, times two. The copy number is the nearest whole number; it counts as certain when the ratio lies in the grey band."
-        )
+        ),
+        if det.is_some() {
+            t(
+                " Jedes 31-mer schätzt die Kopien für sich: 2 × Zählung / Flanken-Median; n ist die Zahl der 31-mere je Gen. Der graue Kasten links zeigt die Flanken selbst, sein Median ist per Definition 2. Ein schmaler Kasten heißt: alle Teile des Gens sind gleich oft da; ein breiter Kasten zeigt Teile, die in dieser Probe fehlen oder öfter vorkommen.",
+                " Each 31-mer estimates the copies on its own: 2 × count / flank median; n is the number of 31-mers per gene. The grey box on the left shows the flanks themselves; its median is 2 by definition. A narrow box means every part of the gene is present equally often; a wide box shows parts that are missing or more frequent in this sample.",
+            )
+        } else {
+            ""
+        }
     ));
 
     // resolution chart
@@ -713,6 +788,11 @@ fn one(rep: &Value, part: &Value, de: bool) -> String {
 
 /// the page from the result and its report part; first language from `KIR_WGS_LANG` (de/en) or `LANG`
 pub fn render(rep: &Value, part: &Value) -> String {
+    render_with(rep, part, None)
+}
+
+/// the page with the box plots of PREFIX.details.json, when there is one
+pub fn render_with(rep: &Value, part: &Value, det: Option<&Value>) -> String {
     let lang = std::env::var("KIR_WGS_LANG").or_else(|_| std::env::var("LANG")).unwrap_or_default().to_ascii_lowercase();
     let first = if lang.starts_with("de") { "de" } else { "en" };
     let css = CSS.replace("F400", &b64(FONT400)).replace("F500", &b64(FONT500));
@@ -723,7 +803,7 @@ pub fn render(rep: &Value, part: &Value) -> String {
         if first == "de" { " checked" } else { "" },
         if first == "en" { " checked" } else { "" }
     );
-    o.push_str(&format!("<main lang=\"de\" class=\"l-de\">\n{}</main>\n<main lang=\"en\" class=\"l-en\">\n{}</main>\n", one(rep, part, true), one(rep, part, false)));
+    o.push_str(&format!("<main lang=\"de\" class=\"l-de\">\n{}</main>\n<main lang=\"en\" class=\"l-en\">\n{}</main>\n", one(rep, part, det, true), one(rep, part, det, false)));
     o.push_str("<script>");
     o.push_str(JS);
     o.push_str("</script></body></html>\n");
@@ -736,7 +816,7 @@ pub fn write(prefix: &str) -> Result<(), String> {
     crate::report::write(prefix)?;
     let part: Value = serde_json::from_str(&std::fs::read_to_string(format!("{prefix}.report.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let out = format!("{prefix}.html");
-    std::fs::write(&out, render(&rep, &part)).map_err(|e| format!("{out}: {e}"))
+    std::fs::write(&out, render_with(&rep, &part, crate::details::load(prefix).as_ref())).map_err(|e| format!("{out}: {e}"))
 }
 
 /// `kir-wgs html PREFIX.json`: the page again, e.g. after an update of the program
@@ -790,6 +870,18 @@ mod tests {
             assert!(h.contains(css), "{css}");
         }
         assert!(!h.contains("<button"), "no switch that needs a script");
+        // without PREFIX.details.json (results of 1.0.0) no box; with it, one per gene and the flank box
+        assert!(!h.contains("class=\"bx"), "box without details");
+        let det = serde_json::json!({"schema": crate::details::SCHEMA, "flank_median": 30.0, "flank": {"n": 50, "box": [1.5, 1.8, 2.0, 2.2, 2.5], "outside": 3},
+            "genes": [{"gene": "KIR2DL5", "n": 9, "box": [0.6, 0.9, 1.0, 1.1, 1.4], "outside": 1}]});
+        std::fs::write(p.with_extension("details.json"), det.to_string()).unwrap();
+        super::write(p.to_str().unwrap()).unwrap();
+        let h = std::fs::read_to_string(p.with_extension("html")).unwrap();
+        assert_eq!(h.matches("<g class=\"bx\">").count(), 2, "one box per gene and language");
+        assert_eq!(h.matches("<g class=\"bx ref\">").count(), 2, "flank box per language");
+        for s in ["n=9", "n=50", "1 außerhalb der Antennen", "1 outside the whiskers", "Flanke", "flank"] {
+            assert!(h.contains(s), "{s} missing");
+        }
         std::fs::remove_dir_all(&dir).ok();
     }
 
