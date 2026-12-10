@@ -18,6 +18,8 @@ use std::process::Command;
 pub struct Tool {
     /// program and repository name, e.g. "hla-wgs"
     pub name: &'static str,
+    /// start of the package names of a release, e.g. "hla-wgs" (hla-wgs-macos.zip) or "brca12-wgs-2"
+    pub package: &'static str,
     /// GitHub owner/name
     pub repo: &'static str,
     /// environment variable that switches the check at the start off, e.g. HLA_WGS_NO_UPDATE
@@ -96,7 +98,7 @@ pub fn latest(t: &Tool, secs: u32) -> Option<String> {
 
 /// packages of a release, best first, for this system: (asset, unpack with tar instead of zip)
 fn assets(t: &Tool) -> Vec<String> {
-    let n = t.name;
+    let n = t.package;
     if cfg!(target_os = "macos") {
         vec![format!("{n}-macos.zip"), format!("{n}-macos.tar.gz")]
     } else if cfg!(windows) {

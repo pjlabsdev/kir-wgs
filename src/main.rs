@@ -3,7 +3,7 @@ use serde_json::json;
 
 mod update;
 
-const TOOL: update::Tool = update::Tool { name: "kir-wgs", repo: "pjlabsdev/kir-wgs", no_update: "KIR_WGS_NO_UPDATE", lang: "KIR_WGS_LANG", version: env!("CARGO_PKG_VERSION") };
+const TOOL: update::Tool = update::Tool { name: "kir-wgs", package: "kir-wgs", repo: "pjlabsdev/kir-wgs", no_update: "KIR_WGS_NO_UPDATE", lang: "KIR_WGS_LANG", version: env!("CARGO_PKG_VERSION") };
 
 fn usage() -> ! {
     eprintln!(
