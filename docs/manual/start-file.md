@@ -26,7 +26,7 @@ The release packages hold a start file for every system:
 | `KIR_WGS_DB` | use this database folder instead of `ref/kirdb` |
 | `KIR_WGS_RELEASE` | another IPD-KIR release, e.g. `2160` (the branch name in github.com/ANHIG/IPDKIR): built once as `ref/kirdb_2160` |
 | `KIR_WGS_LANG` | `de` or `en` for the start file and the result page |
-| `KIR_WGS_NO_UPDATE=1` | no check for a newer release |
+| `KIR_WGS_NO_UPDATE=1` | no check for a newer release (start file and program, see [update](update.md)) |
 
 All switches of the program itself are in [switches](switches.md).
 
