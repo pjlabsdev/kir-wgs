@@ -76,7 +76,7 @@ Download the package of your system from the
 By hand:
 
     kir-wgs build-db kir.dat ref/kirdb
-    kir-wgs ref/kirdb SAMPLE.cram out/SAMPLE 8 GRCh38.fa
+    kir-wgs ref/kirdb SAMPLE.cram out/SAMPLE 8   # GRCh38/GRCh37 built in; other reference: add REF.fa
 
 ## Documentation
 

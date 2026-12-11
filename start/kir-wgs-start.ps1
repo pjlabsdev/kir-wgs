@@ -229,9 +229,8 @@ if ($lower.EndsWith('.bam')) {
   Stop (T 'Unbekanntes Format. Erlaubt sind BAM, CRAM oder FASTQ.' 'Unknown format. Allowed are BAM, CRAM or FASTQ.')
 }
 if ($true) {
-  if ($lower.EndsWith('.cram')) {
-    $extra = @(AskPath 'Referenz der CRAM (GRCh38-FASTA mit .fai) hineinziehen:' 'Drop the reference of the CRAM (GRCh38 FASTA with .fai):')
-  } elseif ($isFq) {
+  # CRAM: the GRCh38/GRCh37 reference windows kir-wgs reads are built into the program
+  if ($isFq) {
     # R2 by its name (R1 -> R2, _1 -> _2), else asked
     $In2 = ''
     foreach ($c in @(($In -replace '_R1([_.])', '_R2$1'), ($In -replace '_1(\.f(ast)?q)', '_2$1'), ($In -replace '\.R1\.', '.R2.'))) {

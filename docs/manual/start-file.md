@@ -15,7 +15,7 @@ The release packages hold a start file for every system:
 3. On the first start: downloads `kir.dat` of IPD-KIR 2.15.0 and builds the database with
    [build-db](build-db.md) in `ref/kirdb` ([database folder](database.md)). Once, about a minute.
 4. Asks for the input: drag the FASTQ R1, BAM or CRAM into the window, or type the path. For a
-   FASTQ R1 the R2 is found by its name; for a CRAM it asks for the reference FASTA.
+   FASTQ R1 the R2 is found by its name; a CRAM against GRCh38 or GRCh37 needs no reference FASTA ([built in](build-refpack.md)).
 5. Types into `~/Downloads/kir-wgs-<sample>` (a new folder if one with results exists), shows the
    progress and the result table, and opens `PREFIX.html`.
 

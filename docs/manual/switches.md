@@ -42,6 +42,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | Variable | Effect |
 |---|---|
 | `KIR_TRACE` | genes to follow in the run log, like `--trace` |
+| `KIR_BUILTIN_REF=0` | a CRAM needs its reference FASTA again, as before; by default GRCh38 and GRCh37 decode with the [built-in reference](build-refpack.md), with the same reads or an error |
 | `KIR_IO_RETRIES` | how often a failed read of a BAM/CRAM is retried (default 6; pauses 5, 10, 20 ... s) |
 | `KIR_WGS_LANG` | first language of the result page, `de` or `en` |
 | `KIR_WGS_COMMIT` | set at build time: the commit shown in the log and on the page |

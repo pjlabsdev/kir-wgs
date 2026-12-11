@@ -175,11 +175,21 @@ fn pass(path: &str, reference: Option<&str>, threads: usize, skip: u64, p: &mut 
     let lower = path.to_ascii_lowercase();
     if lower.ends_with(".cram") {
         use noodles::{cram, fasta};
-        let repo = reference
-            .map(|src| fasta::io::indexed_reader::Builder::default().build_from_path(src).unwrap_or_else(|e| crate::errors::fail("KW-E017", &format!("{src}: reference FASTA with .fai index needed ({e})"))))
-            .map(fasta::repository::adapters::IndexedReader::new)
-            .map(fasta::Repository::new)
-            .unwrap_or_default();
+        // without a reference FASTA the reference windows built into the program decode the
+        // CRAM (refpack.rs); KIR_BUILTIN_REF=0 restores the old behaviour (FASTA required)
+        let builtin = reference.is_none() && std::env::var("KIR_BUILTIN_REF").map_or(true, |v| v != "0");
+        let repo = match reference {
+            Some(src) => fasta::Repository::new(fasta::repository::adapters::IndexedReader::new(
+                fasta::io::indexed_reader::Builder::default().build_from_path(src).unwrap_or_else(|e| crate::errors::fail("KW-E017", &format!("{src}: reference FASTA with .fai index needed ({e})"))),
+            )),
+            None if builtin => {
+                let h = cram::io::reader::Builder::default().build_from_path(path)?.read_header()?;
+                crate::refpack::repository(&h).unwrap_or_else(|m| {
+                    crate::errors::fail("KW-E017", &format!("{path}: {m}; give the reference FASTA the CRAM was made with"))
+                })
+            }
+            None => Default::default(),
+        };
         let mut rd = cram::io::reader::Builder::default().set_reference_sequence_repository(repo).build_from_path(path)?;
         let header = rd.read_header()?;
         let index = cram::fs::read_associated_index(path)?;
@@ -187,16 +197,28 @@ fn pass(path: &str, reference: Option<&str>, threads: usize, skip: u64, p: &mut 
         for reg in regions(&refs) {
             let region = reg.parse().unwrap();
             for r in rd.query(&header, &index, &region)?.records() {
-                let r = r?;
+                let r = r.map_err(|e| std::io::Error::new(e.kind(), format!("{reg}: {e}")))?;
                 seen += 1;
                 if seen <= skip {
                     continue;
                 }
                 let nm = r.name().map(|n| n.to_vec()).unwrap_or_default();
+                if builtin && r.sequence().as_ref().contains(&0) {
+                    // the record copies reference bases from outside the built-in windows
+                    crate::errors::fail("KW-E017", &format!(
+                        "{path}: read {} at {reg} needs reference bases that are not built into kir-wgs; give the reference FASTA the CRAM was made with",
+                        String::from_utf8_lossy(&nm)
+                    ));
+                }
                 p.add(&nm, r.flags(), r.sequence().as_ref().to_vec(), r.quality_scores().as_ref());
             }
         }
-        for r in rd.query_unmapped(&header, &index)? {
+        // a CRAM without unplaced unmapped reads (e.g. a region extract) has no such index entry;
+        // noodles would then read past the end of the file
+        let has_unmapped = index.iter().any(|e| e.reference_sequence_id().is_none());
+        let unmapped: Box<dyn Iterator<Item = std::io::Result<noodles::sam::alignment::RecordBuf>>> =
+            if has_unmapped { Box::new(rd.query_unmapped(&header, &index)?) } else { Box::new(std::iter::empty()) };
+        for r in unmapped {
             let r = r?;
             seen += 1;
             if seen <= skip {

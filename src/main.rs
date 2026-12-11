@@ -9,7 +9,7 @@ fn usage() -> ! {
     eprintln!(
         "kir-wgs {}
   kir-wgs DBDIR R1.fq.gz R2.fq.gz OUTPREFIX [threads]
-  kir-wgs DBDIR INPUT.bam|INPUT.cram OUTPREFIX [threads] [REF.fa (CRAM)]
+  kir-wgs DBDIR INPUT.bam|INPUT.cram OUTPREFIX [threads] [REF.fa (CRAM, optional)]
   kir-wgs build-db kir.dat DBDIR
   kir-wgs html PREFIX.json   (result page again)
   kir-wgs report PREFIX.json [--text de|en]   (report part PREFIX.report.json again, optionally as text)
@@ -106,6 +106,23 @@ fn main() {
         Some("mcp") => kirwgs::mcp::run(),
         Some("html") => kirwgs::html::run(&a[2..]),
         Some("report") => kirwgs::report::run(&a[2..]),
+        // the read pairs kir-wgs takes from a BAM/CRAM, as interleaved FASTQ on stdout; used to
+        // check that a CRAM decodes to the same reads with and without reference FASTA
+        Some("extract") if a.len() >= 3 => {
+            let mut col = kirwgs::reads::Collector::dump(Box::new(std::io::BufWriter::new(std::io::stdout())));
+            let (n, pairs, single) = kirwgs::bamin::stream(&a[2], a.get(3).map(|s| s.as_str()), 4, &mut col);
+            drop(col);
+            eprintln!("{n} records, {pairs} pairs, {single} unpaired");
+        }
+        Some("build-refpack") => {
+            if a.len() < 4 {
+                errors::fail("KW-E001", "usage: kir-wgs build-refpack OUT.bin.gz GENOME.fa... (GRCh38 and GRCh37 FASTA files with .fai)");
+            }
+            if let Err(e) = kirwgs::refpack::build(&a[2], &a[3..]) {
+                eprintln!("build-refpack: {e}");
+                std::process::exit(1);
+            }
+        }
         Some("build-db") => {
             if a.len() != 4 {
                 errors::fail("KW-E001", "usage: kir-wgs build-db kir.dat DBDIR");

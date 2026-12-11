@@ -303,7 +303,7 @@ case "$lower" in
   *) stop "$(tr_ "Unbekanntes Format. Erlaubt sind BAM, CRAM oder FASTQ." "Unknown format. Allowed are BAM, CRAM or FASTQ.")" ;;
 esac
 case "$lower" in
-  *.cram) askpath "Referenz der CRAM (FASTA mit .fai, z. B. GRCh38) hineinziehen:" "Drop the reference of the CRAM (FASTA with .fai, e.g. GRCh38):"; EXTRA=("$REPLY_PATH") ;;
+  # CRAM: the GRCh38/GRCh37 reference windows kir-wgs reads are built into the program
   *.fq|*.fastq|*.fq.gz|*.fastq.gz)
     # R2 by its name (R1 -> R2, _1 -> _2), else asked
     IN2=""
