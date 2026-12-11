@@ -11,3 +11,5 @@ __pycache__/
 start/kir-wgs
 start/kir-wgs.exe
 start/ref/
+# public 1000 Genomes test extract (tests/cram.rs), not personal data
+!tests/data/kir_hg00438.cram
