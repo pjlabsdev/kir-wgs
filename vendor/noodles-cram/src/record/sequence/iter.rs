@@ -149,7 +149,8 @@ impl<'r: 'c, 'c: 'r> Iterator for Iter<'r, 'c> {
                                     u8::from(read_base)
                                 };
 
-                                State::Base(raw_read_base)
+                                // byte 0: base unknown to the program, kept as 0 (PATCH.md)
+                                State::Base(if raw_reference_base == 0 { 0 } else { raw_read_base })
                             } else {
                                 panic!("missing reference sequence (substitution)");
                             }
