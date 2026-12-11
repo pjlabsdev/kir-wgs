@@ -477,7 +477,30 @@ fn res_chart(xs: &[Value], ys: &[Value], label: &dyn Fn(&str) -> String) -> Stri
     s
 }
 
-fn one(rep: &Value, part: &Value, det: Option<&Value>, de: bool) -> String {
+/// the input line of the head, the same in all four tools: `FILE · ASSEMBLY · reference: built in`,
+/// with a given FASTA its name instead of "built in"; for FASTQ the two file names and the
+/// reference. kir-wgs reads GRCh37 in its own coordinates and does not lift over
+fn input_line(h: &Value, asm: Option<&str>, de: bool) -> String {
+    let names: Vec<String> = h["inputs"].as_array().map(|a| a.iter().map(|x| x["name"].as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
+    let Some(first) = names.first() else { return "-".into() };
+    let l = first.to_ascii_lowercase();
+    let label = if de { "Referenz" } else { "reference" };
+    let builtin = if de { "eingebaut" } else { "built in" };
+    let mut parts = vec![];
+    if l.ends_with(".bam") || l.ends_with(".cram") {
+        parts.push(first.clone());
+        if let Some(a) = asm {
+            parts.push(a.to_string());
+        }
+        parts.push(format!("{label}: {}", names.get(1).map_or(builtin, |f| f.as_str())));
+    } else {
+        parts.push(names.join(", "));
+        parts.push(format!("{label}: {builtin}"));
+    }
+    esc(&parts.join(" · "))
+}
+
+fn one(rep: &Value, part: &Value, det: Option<&Value>, asm: Option<&str>, de: bool) -> String {
     let m = part["messages"][if de { "de" } else { "en" }].as_str().unwrap_or("").to_string();
     let r = |t: &Value| esc(&crate::report::resolve(&m, t));
     let k = |key: &str| r(&json!({"key": key}));
@@ -493,7 +516,6 @@ fn one(rep: &Value, part: &Value, det: Option<&Value>, de: bool) -> String {
     // head: notice, title, the run in eight cells
     let sample = h["sample"].as_str().unwrap_or("");
     o.push_str(&format!("<div class=\"ruo\">{}</div>\n<div class=\"eyebrow\">{}</div><h1>{}</h1>\n", r(&h["notice"]), t("KIR-Typisierung aus dem Genom", "KIR typing from the genome"), esc(sample)));
-    let inputs: Vec<String> = list(&h["inputs"]).iter().map(|x| esc(x["name"].as_str().unwrap_or(""))).collect();
     let in_tip: Vec<String> = list(&h["inputs"])
         .iter()
         .map(|x| format!("{} · {} bytes · crc32 {} ({})", x["name"].as_str().unwrap_or(""), val(&x["bytes"]), val(&x["crc32"]), val(&x["crc32_scope"])))
@@ -506,7 +528,7 @@ fn one(rep: &Value, part: &Value, det: Option<&Value>, de: bool) -> String {
             tip(t("Berichtsnummer", "Report number"), t("Prüfsumme (CRC32) der Ergebnisdatei: gleiches Ergebnis, gleiche Nummer; jede Änderung gibt eine andere.", "Checksum (CRC32) of the result file: same result, same number; any change gives another.")),
             format!("KIR-{}", esc(&crc)),
         ),
-        (tip(t("Eingabe", "Input"), &if in_tip.is_empty() { "-".to_string() } else { in_tip.join("\n") }), if inputs.is_empty() { "-".into() } else { inputs.join(", ") }),
+        (tip(t("Eingabe", "Input"), &if in_tip.is_empty() { "-".to_string() } else { in_tip.join("\n") }), input_line(h, asm, de)),
         (tip(t("Laufzeit", "Run time"), t("Dauer des Laufs von der Eingabe bis zum Ergebnis.", "Time of the run from input to result.")), h["runtime_s"].as_f64().map(|s| format!("{s:.1} s")).unwrap_or("-".into())),
         (tip(t("Software", "Software"), &format!("kir-wgs {} · commit {}", val(&rep["version"]), val(&h["commit"]))), format!("kir-wgs {}", esc(&val(&rep["version"])))),
         (tip(t("Datenbank", "Database"), t("IPD-KIR: die Referenz aller benannten KIR-Allele.", "IPD-KIR: the reference of all named KIR alleles.")), format!("IPD-KIR {}", esc(&val(&rep["ipd_kir"])))),
@@ -793,6 +815,11 @@ pub fn render(rep: &Value, part: &Value) -> String {
 
 /// the page with the box plots of PREFIX.details.json, when there is one
 pub fn render_with(rep: &Value, part: &Value, det: Option<&Value>) -> String {
+    render_page(rep, part, det, None)
+}
+
+/// the page with the assembly of the input (from the run log) in the input line
+pub fn render_page(rep: &Value, part: &Value, det: Option<&Value>, asm: Option<&str>) -> String {
     let lang = std::env::var("KIR_WGS_LANG").or_else(|_| std::env::var("LANG")).unwrap_or_default().to_ascii_lowercase();
     let first = if lang.starts_with("de") { "de" } else { "en" };
     let css = CSS.replace("F400", &b64(FONT400)).replace("F500", &b64(FONT500));
@@ -803,7 +830,7 @@ pub fn render_with(rep: &Value, part: &Value, det: Option<&Value>) -> String {
         if first == "de" { " checked" } else { "" },
         if first == "en" { " checked" } else { "" }
     );
-    o.push_str(&format!("<main lang=\"de\" class=\"l-de\">\n{}</main>\n<main lang=\"en\" class=\"l-en\">\n{}</main>\n", one(rep, part, det, true), one(rep, part, det, false)));
+    o.push_str(&format!("<main lang=\"de\" class=\"l-de\">\n{}</main>\n<main lang=\"en\" class=\"l-en\">\n{}</main>\n", one(rep, part, det, asm, true), one(rep, part, det, asm, false)));
     o.push_str("<script>");
     o.push_str(JS);
     o.push_str("</script></body></html>\n");
@@ -816,7 +843,16 @@ pub fn write(prefix: &str) -> Result<(), String> {
     crate::report::write(prefix)?;
     let part: Value = serde_json::from_str(&std::fs::read_to_string(format!("{prefix}.report.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     let out = format!("{prefix}.html");
-    std::fs::write(&out, render_with(&rep, &part, crate::details::load(prefix).as_ref())).map_err(|e| format!("{out}: {e}"))
+    std::fs::write(&out, render_page(&rep, &part, crate::details::load(prefix).as_ref(), assembly(prefix).as_deref())).map_err(|e| format!("{out}: {e}"))
+}
+
+/// the assembly of a BAM/CRAM input, as the run log next to the result records it
+fn assembly(prefix: &str) -> Option<String> {
+    let t = std::fs::read_to_string(format!("{prefix}.log.jsonl")).ok()?;
+    t.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .find(|e| e["kind"] == "decision" && e["subject"] == "assembly")
+        .and_then(|e| e["decision"].as_str().map(str::to_string))
 }
 
 /// `kir-wgs html PREFIX.json`: the page again, e.g. after an update of the program
@@ -882,6 +918,35 @@ mod tests {
         for s in ["n=9", "n=50", "1 außerhalb der Antennen", "1 outside the whiskers", "Flanke", "flank"] {
             assert!(h.contains(s), "{s} missing");
         }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// the input line: file, assembly from the run log and the reference, built in or the given FASTA
+    #[test]
+    fn input_line_names_file_assembly_and_reference() {
+        let rep = serde_json::json!({"schema": "genome.kir.v1", "version": "9", "ipd_kir": "2.15.0", "pairs": 5, "pairs_kept": 4, "pairs_used": 3, "flank_depth": 30.0, "copy_number": [], "copies": []});
+        let dir = std::env::temp_dir().join(format!("kir-wgs-input-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("S3");
+        std::fs::write(p.with_extension("json"), rep.to_string()).unwrap();
+        let case = |inputs: serde_json::Value, asm: Option<&str>, de: &str, en: &str| {
+            let mut log = serde_json::json!({"schema": "genome.log.v1", "seq": 1, "t": 0.0, "kind": "header", "commit": "x", "inputs": inputs}).to_string() + "\n";
+            if let Some(a) = asm {
+                log += &(serde_json::json!({"schema": "genome.log.v1", "seq": 2, "t": 0.1, "kind": "decision", "step": "read_input", "subject": "assembly", "decision": a, "reason": "", "values": {}}).to_string() + "\n");
+            }
+            std::fs::write(p.with_extension("log.jsonl"), log).unwrap();
+            super::write(p.to_str().unwrap()).unwrap();
+            let h = std::fs::read_to_string(p.with_extension("html")).unwrap();
+            assert!(h.contains(&format!("<b>{de}</b>")), "{de}");
+            assert!(h.contains(&format!("<b>{en}</b>")), "{en}");
+            // the fingerprint tooltip stays
+            assert!(h.contains("crc32 0000abcd (whole file)"), "tooltip");
+        };
+        let f = |n: &str| serde_json::json!({"name": n, "bytes": 10, "crc32": "0000abcd", "crc32_scope": "whole file"});
+        case(serde_json::json!([f("kir_hg00438.cram")]), Some("GRCh38"), "kir_hg00438.cram · GRCh38 · Referenz: eingebaut", "kir_hg00438.cram · GRCh38 · reference: built in");
+        case(serde_json::json!([f("a.bam")]), Some("GRCh37"), "a.bam · GRCh37 · Referenz: eingebaut", "a.bam · GRCh37 · reference: built in");
+        case(serde_json::json!([f("a.cram"), f("hs38d1.fa")]), Some("GRCh38"), "a.cram · GRCh38 · Referenz: hs38d1.fa", "a.cram · GRCh38 · reference: hs38d1.fa");
+        case(serde_json::json!([f("R1.fq.gz"), f("R2.fq.gz")]), None, "R1.fq.gz, R2.fq.gz · Referenz: eingebaut", "R1.fq.gz, R2.fq.gz · reference: built in");
         std::fs::remove_dir_all(&dir).ok();
     }
 
