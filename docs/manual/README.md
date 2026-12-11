@@ -42,4 +42,4 @@ environment switch is documented, and that every link in the manual and in the R
 
 ## How it works
 
-- [Technical picture of every step](../ablauf.en.html) (German: [ablauf.html](../ablauf.html))
+- [Technical picture of every step](../ablauf.html) (German: [ablauf.de.html](../ablauf.de.html))

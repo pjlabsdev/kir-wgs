@@ -1,7 +1,8 @@
-//! The English function figure docs/ablauf.en.html next to the German docs/ablauf.html (rule of the
-//! PJ Labs tools: every ablauf.html also in English). Both pages draw the same schema data, have the
-//! same sections, the same numbers from validation/results and the same names in `<code>`, link to
-//! each other, and the English page has no German text left outside the schema data.
+//! The function figure in two languages (rule of the PJ Labs tools: English is the base language,
+//! German the second): docs/ablauf.html in English and docs/ablauf.de.html in German. Both pages
+//! draw the same schema data
+//! and have the same sections, numbers, names in `<code>` and table rows; they link to each other,
+//! and the English page has no German text left.
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
@@ -41,10 +42,10 @@ fn codes(p: &str) -> std::collections::BTreeSet<String> {
 }
 
 #[test]
-fn english_page_matches_german_page() {
-    let (de, en) = (read("ablauf.html"), read("ablauf.en.html"));
+fn german_page_matches_english_page() {
+    let (en, de) = (read("ablauf.html"), read("ablauf.de.html"));
     assert!(de.contains("<html lang=\"de\">") && en.contains("<html lang=\"en\">"));
-    assert!(de.contains("href=\"ablauf.en.html\"") && en.contains("href=\"ablauf.html\""), "the pages must link to each other");
+    assert!(de.contains("href=\"ablauf.html\"") && en.contains("href=\"ablauf.de.html\""), "the pages must link to each other");
     let s = ("<script type=\"application/json\" id=\"schema-data\">", "</script>");
     assert_eq!(block(&de, s.0, s.1), block(&en, s.0, s.1), "schema data differs between the pages");
     // the drawing script is the same; it takes the _en labels when the page is English
@@ -59,7 +60,7 @@ fn english_page_matches_german_page() {
 
 #[test]
 fn english_page_has_no_german_text() {
-    let en = read("ablauf.en.html");
+    let en = read("ablauf.html");
     let a = en.find("id=\"schema-data\"").unwrap();
     let b = a + en[a..].find("</script>").unwrap();
     let text = format!("{}{}", &en[..a], &en[b..]).to_lowercase();

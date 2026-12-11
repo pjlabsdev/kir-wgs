@@ -80,7 +80,7 @@ By hand:
 
 ## Documentation
 
-- [How it works, step by step](docs/ablauf.en.html) (German: [docs/ablauf.html](docs/ablauf.html); open the file in a browser)
+- [How it works, step by step](docs/ablauf.html) (German: [docs/ablauf.de.html](docs/ablauf.de.html); open the file in a browser)
 - [Manual](docs/manual/README.md): commands, files, switches, run log, error codes, MCP server
 - [Output formats](docs/output.md)
 - [Validation](validation/README.md) and [changes](CHANGELOG.md)
