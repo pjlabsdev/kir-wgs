@@ -20,6 +20,7 @@ there has a section here.
 | [KW-E016](#kw-e016) | FASTQ format error |
 | [KW-E017](#kw-e017) | reference needed for this CRAM |
 | [KW-E018](#kw-e018) | too few reads of the KIR region |
+| [KW-E019](#kw-e019) | unknown genome assembly |
 | [KW-E020](#kw-e020) | results cannot be written |
 | [KW-E021](#kw-e021) | result file unreadable |
 | [KW-E030](#kw-e030) | not an IPD-KIR kir.dat |
@@ -121,6 +122,14 @@ there has a section here.
 **Usual cause:** the flanks of the KIR region have (almost) no reads: wrong input, a targeted panel without KIR, or a very low depth.
 
 **What to do:** give whole-genome reads, or BAM/CRAM with the KIR region of chromosome 19.
+
+## KW-E019
+
+**What:** unknown genome assembly.
+
+**Usual cause:** chromosome 19 of the BAM/CRAM header has neither the GRCh38 nor the GRCh37 length (hs37d5, hg19): the reads are aligned to another assembly such as T2T-CHM13 or NCBI36, so the KIR window would be read at the wrong place.
+
+**What to do:** give a BAM/CRAM aligned to GRCh38 or GRCh37, or give the FASTQ files.
 
 ## KW-E020
 
