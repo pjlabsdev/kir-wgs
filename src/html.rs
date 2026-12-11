@@ -69,7 +69,7 @@ nav.tabs{margin:28px 0 4px}
 .ruo{font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--acc-t);border:1px solid color-mix(in srgb,var(--acc) 40%,transparent);border-radius:999px;display:inline-block;padding:3px 12px;margin:0 0 22px}
 .head{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:22px;background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
 .head div{padding:12px 16px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);min-width:0}.head div:nth-child(4n){border-right:0}.head div:nth-last-child(-n+4){border-bottom:0}
-.head span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft-fg)}.head b{display:block;font-weight:500;font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.head span{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft-fg)}.head b{display:block;font-weight:500;font-size:13px;margin-top:3px;overflow-wrap:anywhere}.head b span.nw{display:inline-block;max-width:100%;box-sizing:border-box;padding-left:2ch;text-indent:-2ch;font-size:inherit;letter-spacing:normal;text-transform:none;color:inherit;margin:0}
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:28px}
 .card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:18px 18px 16px;box-shadow:var(--shadow)}
 .card b{display:block;font-size:26px;line-height:1.15;font-weight:500;letter-spacing:-.01em}
@@ -485,19 +485,19 @@ fn input_line(h: &Value, asm: Option<&str>, de: bool) -> String {
     let Some(first) = names.first() else { return "-".into() };
     let l = first.to_ascii_lowercase();
     let label = if de { "Referenz" } else { "reference" };
-    let builtin = if de { "eingebaut" } else { "built in" };
+    let builtin = if de { "eingebaut" } else { "built&nbsp;in" };
     let mut parts = vec![];
     if l.ends_with(".bam") || l.ends_with(".cram") {
-        parts.push(first.clone());
+        parts.push(esc(first));
         if let Some(a) = asm {
-            parts.push(a.to_string());
+            parts.push(esc(a));
         }
-        parts.push(format!("{label}: {}", names.get(1).map_or(builtin, |f| f.as_str())));
+        parts.push(format!("{label}: {}", names.get(1).map_or_else(|| builtin.to_string(), |f| esc(f))));
     } else {
-        parts.push(names.join(", "));
+        parts.push(esc(&names.join(", ")));
         parts.push(format!("{label}: {builtin}"));
     }
-    esc(&parts.join(" · "))
+    nw_join(&parts)
 }
 
 fn one(rep: &Value, part: &Value, det: Option<&Value>, asm: Option<&str>, de: bool) -> String {
@@ -943,10 +943,10 @@ mod tests {
             assert!(h.contains("crc32 0000abcd (whole file)"), "tooltip");
         };
         let f = |n: &str| serde_json::json!({"name": n, "bytes": 10, "crc32": "0000abcd", "crc32_scope": "whole file"});
-        case(serde_json::json!([f("kir_hg00438.cram")]), Some("GRCh38"), "kir_hg00438.cram · GRCh38 · Referenz: eingebaut", "kir_hg00438.cram · GRCh38 · reference: built in");
-        case(serde_json::json!([f("a.bam")]), Some("GRCh37"), "a.bam · GRCh37 · Referenz: eingebaut", "a.bam · GRCh37 · reference: built in");
-        case(serde_json::json!([f("a.cram"), f("hs38d1.fa")]), Some("GRCh38"), "a.cram · GRCh38 · Referenz: hs38d1.fa", "a.cram · GRCh38 · reference: hs38d1.fa");
-        case(serde_json::json!([f("R1.fq.gz"), f("R2.fq.gz")]), None, "R1.fq.gz, R2.fq.gz · Referenz: eingebaut", "R1.fq.gz, R2.fq.gz · reference: built in");
+        case(serde_json::json!([f("kir_hg00438.cram")]), Some("GRCh38"), "kir_hg00438.cram <span class=\"nw\">·&nbsp;GRCh38</span> <span class=\"nw\">·&nbsp;Referenz: eingebaut</span>", "kir_hg00438.cram <span class=\"nw\">·&nbsp;GRCh38</span> <span class=\"nw\">·&nbsp;reference: built&nbsp;in</span>");
+        case(serde_json::json!([f("a.bam")]), Some("GRCh37"), "a.bam <span class=\"nw\">·&nbsp;GRCh37</span> <span class=\"nw\">·&nbsp;Referenz: eingebaut</span>", "a.bam <span class=\"nw\">·&nbsp;GRCh37</span> <span class=\"nw\">·&nbsp;reference: built&nbsp;in</span>");
+        case(serde_json::json!([f("a.cram"), f("hs38d1.fa")]), Some("GRCh38"), "a.cram <span class=\"nw\">·&nbsp;GRCh38</span> <span class=\"nw\">·&nbsp;Referenz: hs38d1.fa</span>", "a.cram <span class=\"nw\">·&nbsp;GRCh38</span> <span class=\"nw\">·&nbsp;reference: hs38d1.fa</span>");
+        case(serde_json::json!([f("R1.fq.gz"), f("R2.fq.gz")]), None, "R1.fq.gz, R2.fq.gz <span class=\"nw\">·&nbsp;Referenz: eingebaut</span>", "R1.fq.gz, R2.fq.gz <span class=\"nw\">·&nbsp;reference: built&nbsp;in</span>");
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -971,4 +971,11 @@ mod tests {
         assert_eq!(super::fields("KIR3DL1*017"), ("KIR3DL1*".to_string(), vec!["017".to_string()]));
         assert_eq!(super::fields("KIR3DP1"), ("KIR3DP1".to_string(), vec![]));
     }
+}
+
+/// the parts of the head cell "Input" (file, assembly, reference): each part is an inline block, so
+/// a line breaks between parts first and a part breaks in itself only when it is wider than the cell;
+/// the separator goes with the following part (the same in all four tools)
+fn nw_join(parts: &[String]) -> String {
+    parts.iter().enumerate().map(|(i, p)| if i == 0 { p.clone() } else { format!(" <span class=\"nw\">·&nbsp;{p}</span>") }).collect()
 }
