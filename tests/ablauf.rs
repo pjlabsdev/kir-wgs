@@ -1,4 +1,4 @@
-//! The function figure docs/ablauf.html: its schema is data (boxes, arrows from box to box). Every
+//! The function figure docs/ablauf.html (English) and docs/ablauf.de.html (German): its schema is data (boxes, arrows from box to box). Every
 //! arrow starts and ends at a box edge, crosses no other box, no two arrows overlap, every box but
 //! the inputs has an arrow in, every text fits its box, and every number on the page with a
 //! `data-v` source is the one in validation/results.
@@ -15,8 +15,10 @@ struct B {
     kind: String,
 }
 
+/// the German page: the checks below look for German wording and number format; tests/ablauf_de.rs
+/// keeps the English docs/ablauf.html in step with it
 fn page() -> String {
-    std::fs::read_to_string(format!("{ROOT}/docs/ablauf.html")).unwrap()
+    std::fs::read_to_string(format!("{ROOT}/docs/ablauf.de.html")).unwrap()
 }
 
 fn data() -> Value {
@@ -185,7 +187,7 @@ fn numbers_from_validation() {
             }
             val.unwrap_or_else(|| panic!("{src}: not in {file}"))
         };
-        assert_eq!(shown, want, "docs/ablauf.html shows {shown} for {src}, the file says {want}");
+        assert_eq!(shown, want, "docs/ablauf.de.html shows {shown} for {src}, the file says {want}");
         n += 1;
     }
     assert!(n >= 8, "only {n} numbers with a source");
