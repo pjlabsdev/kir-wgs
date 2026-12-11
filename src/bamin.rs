@@ -21,11 +21,10 @@ pub fn regions(refs: &[(String, usize)]) -> Vec<String> {
             let (s, e) = match *len {
                 GRCH38_CHR19 => (54_400_000, 55_100_000),
                 GRCH37_CHR19 => (54_911_500, 55_611_500),
-                _ => {
-                    crate::runlog::warn("input", &format!("unknown chr19 length {len}; using GRCh38 KIR coordinates"));
-                    eprintln!("warning: unknown chr19 length {len}; using GRCh38 KIR coordinates");
-                    (54_400_000, 55_100_000)
-                }
+                _ => crate::errors::fail(
+                    "KW-E019",
+                    &format!("{n} has length {len}, neither GRCh38 ({GRCH38_CHR19}) nor GRCh37 ({GRCH37_CHR19}): the input is aligned to another assembly"),
+                ),
             };
             out.push(format!("{n}:{s}-{e}"));
         } else if (n.starts_with("chr19_") || n.starts_with("19_")) && n.ends_with("_alt") {
