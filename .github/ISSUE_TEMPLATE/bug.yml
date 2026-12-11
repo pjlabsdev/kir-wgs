@@ -1,0 +1,40 @@
+name: Bug report
+description: The program stopped, or a result looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "kir-wgs is for research use only. Please do not post reads or anything that identifies a person."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Output of `kir-wgs --version`"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [macOS, Linux, Windows]
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input
+      options: [BAM, CRAM, FASTQ, other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: "Include the error code if one was shown, and the command or the start file you used."
+    validations:
+      required: true
+  - type: textarea
+    id: diag
+    attributes:
+      label: Diagnostic package
+      description: "Run `kir-wgs diag OUTPREFIX` and attach `OUTPREFIX.diag.tar` (run log and version, no reads)."

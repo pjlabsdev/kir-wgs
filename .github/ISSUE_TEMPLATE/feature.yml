@@ -1,0 +1,15 @@
+name: Feature request
+description: Something kir-wgs should do or report
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need, and for what?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: "An input, an output or a tool that already does it."

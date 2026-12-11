@@ -27,6 +27,40 @@ same for both.
   [hla-wgs](https://github.com/pjlabsdev/hla-wgs) for the same genome into the HLA-KIR
   receptor-ligand pairs.
 
+## Quickstart
+
+```bash
+# macOS (Linux: kir-wgs-linux-x86_64.tar.gz; Windows: the .zip and kir-wgs-start.bat, see Start)
+curl -fsSL https://github.com/pjlabsdev/kir-wgs/releases/latest/download/kir-wgs-macos.tar.gz | tar xz
+bash kir-wgs/kir-wgs-start.command
+# drag a BAM, CRAM or FASTQ (R1) into the window and press Enter; the result page opens
+```
+
+The first start builds the KIR database from IPD-KIR once. After that, the same thing from the
+command line:
+
+```bash
+kir-wgs/kir-wgs kir-wgs/ref/kirdb sample.bam out/sample 8
+open out/sample.html            # Linux: xdg-open
+```
+
+## Why this is different
+
+- **Copy number and alleles in one step, with what is certain.** Every KIR gene gets its copy
+  number, every copy its allele, cut to the digits the reads support (7, 5, 3 or only the gene).
+- **Tested on genomes it had never seen:** on 57 HGSVC3 genomes with assembly truth, measured once
+  with the frozen version, copy number right for 901 / 912 genes, and only 11 / 771 alleles stated
+  as certain at 3 digits were wrong.
+- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 893 / 954
+  against 880 / 954, wrong extra alleles 67 against 96 (same 57 genomes).
+- **Faster and smaller than T1K** on the reads of the KIR region: 15.4 s against 19.4 s wall,
+  465 MB against 755 MB.
+- **One program, nothing else to install:** Rust, macOS, Linux and Windows; FASTQ, BAM and CRAM;
+  MCP server for agents (`kir-wgs mcp`); `hla-wgs kir-ligands` joins the result with hla-wgs into
+  HLA-KIR receptor-ligand pairs.
+
+All numbers come from `validation/results` and are explained in the tables below.
+
 ## Validation
 
 Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC) and, for
@@ -89,6 +123,11 @@ By hand:
 
 MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
 (Robinson et al.); kir-wgs reads them, it does not distribute them.
+
+## Contributing
+
+Bug reports, validation results and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Most wanted: validation against laboratory KIR typing, on other sequencing platforms and on long reads.
 
 ## Citation
 
