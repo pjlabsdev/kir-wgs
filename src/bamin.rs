@@ -36,6 +36,26 @@ pub fn regions(refs: &[(String, usize)]) -> Vec<String> {
     out
 }
 
+/// assembly of an alignment file from the length of chr19 (None: no chr19 or another length)
+pub fn assembly(refs: &[(String, usize)]) -> Option<&'static str> {
+    refs.iter().find(|(n, _)| n == "chr19" || n == "19").and_then(|(_, len)| match *len {
+        GRCH38_CHR19 => Some("GRCh38"),
+        GRCH37_CHR19 => Some("GRCh37"),
+        _ => None,
+    })
+}
+
+/// the assembly goes into the run log, for the input line of the result page (once per run)
+fn log_assembly(refs: &[(String, usize)], skip: u64) {
+    if skip > 0 {
+        return;
+    }
+    if let Some(a) = assembly(refs) {
+        let len = refs.iter().find(|(n, _)| n == "chr19" || n == "19").map(|x| x.1);
+        crate::runlog::decision("read_input", "assembly", a, "length of chr19 in the header of the input; KIR window read in its own coordinates", serde_json::json!({"chr19_length": len}));
+    }
+}
+
 fn revcomp(s: &[u8]) -> Vec<u8> {
     s.iter()
         .rev()
@@ -194,6 +214,7 @@ fn pass(path: &str, reference: Option<&str>, threads: usize, skip: u64, p: &mut 
         let header = rd.read_header()?;
         let index = cram::fs::read_associated_index(path)?;
         let refs: Vec<(String, usize)> = header.reference_sequences().iter().map(|(n, m)| (n.to_string(), m.length().get())).collect();
+        log_assembly(&refs, skip);
         for reg in regions(&refs) {
             let region = reg.parse().unwrap();
             for r in rd.query(&header, &index, &region)?.records() {
@@ -245,6 +266,7 @@ fn pass(path: &str, reference: Option<&str>, threads: usize, skip: u64, p: &mut 
             })
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("index .bam.bai/.bai/.csi needed: {e}")))?;
         let refs: Vec<(String, usize)> = header.reference_sequences().iter().map(|(n, m)| (n.to_string(), m.length().get())).collect();
+        log_assembly(&refs, skip);
         for reg in regions(&refs) {
             let region = reg.parse().unwrap();
             for r in rd.query(&header, &index, &region)?.records() {
