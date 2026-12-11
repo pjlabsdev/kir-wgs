@@ -1,0 +1,31 @@
+name: Validation request or result
+description: Test kir-wgs on other data, or report how it did on yours
+labels: [validation]
+body:
+  - type: markdown
+    attributes:
+      value: "Results on data we could not test are very welcome: validation against laboratory KIR typing, on other sequencing platforms and on long reads. Please share only what you are allowed to share."
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: "Samples, sequencing platform, read length, depth, assembly (GRCh38 or GRCh37), and whether the data are public."
+    validations:
+      required: true
+  - type: textarea
+    id: truth
+    attributes:
+      label: Truth
+      description: "What the results are compared with (laboratory method, assembly, another program and its version)."
+  - type: textarea
+    id: result
+    attributes:
+      label: Result or question
+      description: "Counts of agreeing and differing calls, or what you would like us to test."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "Output of `kir-wgs --version`"

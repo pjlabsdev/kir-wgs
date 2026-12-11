@@ -124,6 +124,11 @@ By hand:
 MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
 (Robinson et al.); kir-wgs reads them, it does not distribute them.
 
+## Contributing
+
+Bug reports, validation results and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Most wanted: validation against laboratory KIR typing, on other sequencing platforms and on long reads.
+
 ## Citation
 
 Jungwirth P. kir-wgs: KIR copy number and allele typing from whole-genome sequencing with a per-copy
