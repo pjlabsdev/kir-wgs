@@ -38,7 +38,7 @@ svg text{font-family:"IBM Plex Mono",ui-monospace,monospace;fill:currentColor}
 <div class="band">
 <h1>kir-wgs: von der IPD-KIR-Datenbank bis zur Kopienzahl und den Allelen jedes KIR-Gens</h1>
 <p class="lead">Was das Programm im Einzelnen tut. Die Einrichtung läuft einmal, beim ersten Start; danach geht jede Probe denselben Weg: Lesen, Zählen, Kopienzahl, Allele mit ihrer Sicherheit, Schreiben. Alles läuft in einem einzigen Rust-Programm, ohne weitere Werkzeuge.</p>
-<nav><a href="#schema">Gesamtschema</a><a href="#einrichtung">Einrichtung</a><a href="#lauf">Lauf je Probe</a><a href="#kopien">Kopienzahl</a><a href="#allele">Allele</a><a href="#ausgabe">Ausgabe</a><a href="#stand">Stand</a></nav>
+<nav><a href="#schema">Gesamtschema</a><a href="#einrichtung">Einrichtung</a><a href="#lauf">Lauf je Probe</a><a href="#kopien">Kopienzahl</a><a href="#allele">Allele</a><a href="#ausgabe">Ausgabe</a><a href="#stand">Stand</a><a href="ablauf.en.html" hreflang="en" lang="en">English</a></nav>
 
 <figure id="schema">
 <div class="wide"><svg id="svg" viewBox="0 0 1260 680" role="img" aria-label="Ablaufschema von kir-wgs: Einrichtung der Datenbank aus IPD-KIR, danach je Probe Lesen, Zählen, Kopienzahl, Allele und Schreiben der Ergebnisdateien"></svg></div>
@@ -98,14 +98,14 @@ svg text{font-family:"IBM Plex Mono",ui-monospace,monospace;fill:currentColor}
 // zeichnet #schema-data; dieselben Regeln wie tests/ablauf.rs (route h: waagrecht in der Mitte der
 // gemeinsamen Höhe, route v: senkrecht in der Mitte der gemeinsamen Breite)
 (function(){
-const d=JSON.parse(document.getElementById('schema-data').textContent),s=document.getElementById('svg'),N='http://www.w3.org/2000/svg';
+const en=document.documentElement.lang==='en',d=JSON.parse(document.getElementById('schema-data').textContent),s=document.getElementById('svg'),N='http://www.w3.org/2000/svg';
 const el=(t,a,p)=>{const e=document.createElementNS(N,t);for(const k in a)e.setAttribute(k,a[k]);(p||s).appendChild(e);return e};
 const defs=el('defs',{});const m=el('marker',{id:'ar',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0 0L10 5L0 10z',fill:'currentColor'},m);
-for(const l of d.lanes){const t=el('text',{x:20,y:l.y,'font-size':15,'font-weight':500,style:'fill:var(--acc-t)'});t.textContent=l.label;el('line',{x1:20,y1:l.y+8,x2:1250,y2:l.y+8,stroke:'currentColor','stroke-opacity':.25})}
+for(const l of d.lanes){const t=el('text',{x:20,y:l.y,'font-size':15,'font-weight':500,style:'fill:var(--acc-t)'});t.textContent=en?l.label_en:l.label;el('line',{x1:20,y1:l.y+8,x2:1250,y2:l.y+8,stroke:'currentColor','stroke-opacity':.25})}
 const B={};for(const b of d.boxes){B[b.id]=b;const gold=b.kind==='data'||b.kind==='core';
 el('rect',{x:b.x,y:b.y,width:b.w,height:b.h,rx:5,fill:'none',stroke:gold?'var(--acc)':'currentColor','stroke-width':gold?2:1.2,'stroke-dasharray':b.kind==='out'?'4 3':''}).style.stroke=gold?'var(--acc)':'';
-const t=el('text',{x:b.x+8,y:b.y+22,'font-size':15,'font-weight':500});t.textContent=b.title;
-b.lines.forEach((ln,i)=>{const u=el('text',{x:b.x+8,y:b.y+40+i*19,'font-size':15,opacity:.75});u.textContent=ln})}
+const t=el('text',{x:b.x+8,y:b.y+22,'font-size':15,'font-weight':500});t.textContent=en?b.title_en:b.title;
+(en?b.lines_en:b.lines).forEach((ln,i)=>{const u=el('text',{x:b.x+8,y:b.y+40+i*19,'font-size':15,opacity:.75});u.textContent=ln})}
 for(const a of d.arrows){const A=B[a.from],C=B[a.to];let x1,y1,x2,y2;
 if(a.route==='h'){const y=(Math.max(A.y,C.y)+Math.min(A.y+A.h,C.y+C.h))/2;y1=y2=y;if(C.x>=A.x+A.w){x1=A.x+A.w;x2=C.x}else{x1=A.x;x2=C.x+C.w}}
 else{const x=(Math.max(A.x,C.x)+Math.min(A.x+A.w,C.x+C.w))/2;x1=x2=x;if(C.y>=A.y+A.h){y1=A.y+A.h;y2=C.y}else{y1=A.y;y2=C.y+C.h}}
