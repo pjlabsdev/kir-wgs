@@ -12,7 +12,7 @@ fn usage() -> ! {
         "kir-wgs-validate {}
   db-stat KIR.DAT                         alleles per gene, genomic and coding
   kir-contigs KIR.DAT OUT.fa < ASM.fa     KIR region of an assembly (contigs with KIR 31-mers, cropped)
-  truth KIR.DAT SAMPLE HAP REGION.fa      gene copies and nearest alleles of one haplotype (TSV on stdout)
+  truth KIR.DAT SAMPLE HAP REGION.fa [COPIES.fa]  gene copies and nearest alleles of one haplotype (TSV on stdout)
   eval TRUTHDIR OUTDIR LIST [T1KDIR]      copy number and alleles against the truth (tables on stdout, errors on stderr)
   bench LIST REPS RAW.tsv NAME=CMD ...    run time of each command per sample ({{s}}), resumable
   timing RAW.tsv                          medians per tool from bench
@@ -29,8 +29,12 @@ fn main() {
     match r.first().copied() {
         Some("db-stat") if r.len() == 2 => truth::db_stat(r[1]),
         Some("kir-contigs") if r.len() == 3 => truth::kir_contigs(r[1], r[2]),
-        Some("truth") if r.len() == 5 => truth::truth(r[1], r[2], r[3], r[4]),
+        Some("truth") if r.len() == 5 || r.len() == 6 => truth::truth(r[1], r[2], r[3], r[4], r.get(5).copied()),
         Some("eval") if r.len() == 4 || r.len() == 5 => eval::eval(r[1], r[2], r[3], r.get(4).copied()),
+        Some("panel") if r.len() >= 3 => {
+            let files: Vec<String> = r[2..].iter().map(|x| x.to_string()).collect();
+            kirwgs::panel::pack(&files).and_then(|b| std::fs::write(r[1], b).map_err(|e| e.to_string())).unwrap_or_else(|e| { eprintln!("error: {e}"); std::process::exit(1) })
+        }
         Some("bench") if r.len() >= 5 => bench::bench(r[1], r[2], r[3], &r[4..]),
         Some("timing") if r.len() == 2 => bench::timing(r[1]),
         Some("subsample") if r.len() == 6 => bench::subsample(r[1], r[2], r[3], r[4], r[5]),

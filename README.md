@@ -11,8 +11,9 @@ Current release: 1.0.0 (29 November 2026). Software report:
 [PDF](docs/paper/kir-wgs-report.pdf), [HTML](docs/paper/kir-wgs-report.html). Research page with
 the report as full text (German and English):
 [pjlabs.dev/forschung/kir-wgs](https://pjlabs.dev/forschung/kir-wgs). What changed since the
-release is in the section "Unreleased" of [CHANGELOG.md](CHANGELOG.md); the numbers below are the
-same for both.
+release is in the section "Unreleased" of [CHANGELOG.md](CHANGELOG.md); the numbers below are those
+of the present state of this repository. Those of release 1.0.0 and its report are in
+`validation/results-1.0.0`.
 
 - **Input:** paired FASTQ, or an indexed BAM/CRAM (only the KIR region of chromosome 19, its ALT
   contigs and the unmapped reads are read). Both give the same result.
@@ -48,13 +49,13 @@ open out/sample.html            # Linux: xdg-open
 
 - **Copy number and alleles in one step, with what is certain.** Every KIR gene gets its copy
   number, every copy its allele, cut to the digits the reads support (7, 5, 3 or only the gene).
-- **Tested on genomes it had never seen:** on 57 HGSVC3 genomes with assembly truth, measured once
-  with the frozen version, copy number right for 901 / 912 genes, and only 11 / 771 alleles stated
+- **Tested on genomes outside its development:** on 57 HGSVC3 genomes with assembly truth, measured
+  with the frozen version, copy number right for 911 / 912 genes, and only 4 / 924 alleles stated
   as certain at 3 digits were wrong.
-- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 893 / 954
-  against 880 / 954, wrong extra alleles 67 against 96 (same 57 genomes).
-- **Faster and smaller than T1K** on the reads of the KIR region: 15.4 s against 19.4 s wall,
-  465 MB against 755 MB.
+- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 934 / 956
+  against 874 / 956, wrong extra alleles 24 against 101 (same 57 genomes).
+- **Faster and smaller than T1K** on the reads of the KIR region: 8.9 s against 18.0 s wall,
+  689 MB against 776 MB.
 - **One program, nothing else to install:** Rust, macOS, Linux and Windows; FASTQ, BAM and CRAM;
   MCP server for agents (`kir-wgs mcp`); `hla-wgs kir-ligands` joins the result with hla-wgs into
   HLA-KIR receptor-ligand pairs.
@@ -73,33 +74,36 @@ protein of the copy is not in IPD-KIR.
 
 | 78 development samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 1235 / 1248 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 1357 / 1409 | (not reported) |
-| certain at 3 digits but wrong | 13 / 1091 | (not reported) |
-| distinct 3-digit alleles found | 1209 / 1278 | 1179 / 1278 |
-| distinct 3-digit alleles wrong (extra) | 76 | 128 |
+| copy number right | 1241 / 1248 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 1411 / 1427 | (not reported) |
+| certain at 3 digits but wrong | 4 / 1265 | (not reported) |
+| distinct 3-digit alleles found | 1250 / 1278 | 1171 / 1278 |
+| distinct 3-digit alleles wrong (extra) | 23 | 129 |
 
 | 145 check samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 2288 / 2320 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 2597 / 2684 | (not reported) |
-| certain at 3 digits but wrong | 11 / 2150 | (not reported) |
-| distinct 3-digit alleles found | 2288 / 2393 | 2240 / 2393 |
-| distinct 3-digit alleles wrong (extra) | 108 | 194 |
+| copy number right | 2302 / 2320 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 2698 / 2725 | (not reported) |
+| certain at 3 digits but wrong | 7 / 2367 | (not reported) |
+| distinct 3-digit alleles found | 2359 / 2396 | 2231 / 2396 |
+| distinct 3-digit alleles wrong (extra) | 35 | 196 |
 
-The unseen set was measured once with the frozen version (`validation/results/unseen`); nothing
-was changed afterwards.
+The unseen set took no part in development and was measured once with the frozen version
+(`validation/results/unseen`); nothing was changed afterwards. Release 1.0.0 had been measured on the
+same 57 samples before, so they are new for this version, but not for the program. Samples of the
+haplotype panel are measured without their own haplotypes, unseen samples also without those of
+their parents and children.
 
 | 57 unseen samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 901 / 912 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 983 / 1035 | (not reported) |
-| certain at 3 digits but wrong | 11 / 771 | (not reported) |
-| distinct 3-digit alleles found | 893 / 954 | 880 / 954 |
-| distinct 3-digit alleles wrong (extra) | 67 | 96 |
+| copy number right | 911 / 912 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 1047 / 1067 | (not reported) |
+| certain at 3 digits but wrong | 4 / 924 | (not reported) |
+| distinct 3-digit alleles found | 934 / 956 | 874 / 956 |
+| distinct 3-digit alleles wrong (extra) | 24 | 101 |
 
 Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
-kir-wgs 15.4 s wall, 47.1 s CPU, 465 MB; T1K 19.4 s, 65.2 s, 755 MB (`validation/results/timing`;
+kir-wgs 8.9 s wall, 27.2 s CPU, 689 MB; T1K 18.0 s, 61.2 s, 776 MB (`validation/results/timing`;
 every run as a box plot in figure 4 of the report).
 
 ## Start
@@ -122,7 +126,9 @@ By hand:
 ## License
 
 MIT, Peter Jungwirth, PJ Labs. IPD-KIR data: CC BY-ND, by the IPD-KIR database
-(Robinson et al.); kir-wgs reads them, it does not distribute them.
+(Robinson et al.); kir-wgs reads them, it does not distribute them. The built-in haplotype panel
+(`data/panel.txt.gz`) comes from the open assemblies of the Human Pangenome Reference Consortium
+(release 2) and holds no IPD-KIR data.
 
 ## Contributing
 

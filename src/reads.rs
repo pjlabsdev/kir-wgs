@@ -15,6 +15,8 @@ pub struct Input {
     /// occurrences in all reads of each copy-number 31-mer, per gene, and of the flank 31-mers
     pub gene_counts: Vec<Vec<u32>>,
     pub flank_counts: Vec<u32>,
+    /// the same for db.cn_shared
+    pub shared_counts: Vec<u32>,
 }
 
 type Fail = (&'static str, String);
@@ -75,6 +77,8 @@ pub struct Collector {
     min_hits: usize,
     gene_counts: Vec<Vec<u32>>,
     flank_counts: Vec<u32>,
+    shared_at: ahash::AHashMap<u64, u32>,
+    shared_counts: Vec<u32>,
     pairs: Vec<Pair>,
     total: usize,
     /// `kir-wgs extract`: every pair goes here as interleaved FASTQ instead of being kept
@@ -107,6 +111,8 @@ impl Collector {
             min_hits: recruit_min(),
             gene_counts: db.cn_kmers.iter().map(|v| vec![0; v.len()]).collect(),
             flank_counts: vec![0u32; db.flank_kmers.len()],
+            shared_at: db.cn_shared.iter().enumerate().map(|(i, x)| (x.0, i as u32)).collect(),
+            shared_counts: vec![0u32; db.cn_shared.len()],
             pairs: vec![],
             total: 0,
             dump: None,
@@ -115,7 +121,7 @@ impl Collector {
 
     /// a collector that writes every pair as interleaved FASTQ (Phred+33) and keeps nothing
     pub fn dump(w: Box<dyn std::io::Write>) -> Collector {
-        Collector { cn_at: Default::default(), recruit: Default::default(), min_hits: 0, gene_counts: vec![], flank_counts: vec![], pairs: vec![], total: 0, dump: Some(w) }
+        Collector { cn_at: Default::default(), recruit: Default::default(), min_hits: 0, gene_counts: vec![], flank_counts: vec![], shared_at: Default::default(), shared_counts: vec![], pairs: vec![], total: 0, dump: Some(w) }
     }
 
     /// one read pair in sequencing orientation (bases in any case)
@@ -139,6 +145,9 @@ impl Collector {
                         self.gene_counts[g as usize][i as usize] += 1;
                     }
                 }
+                if let Some(&i) = self.shared_at.get(&k) {
+                    self.shared_counts[i as usize] += 1;
+                }
                 if !keep && self.recruit.contains(&k) {
                     hits += 1;
                     keep = hits >= self.min_hits;
@@ -151,7 +160,7 @@ impl Collector {
     }
 
     pub fn finish(self) -> Input {
-        Input { pairs: self.pairs, total: self.total, gene_counts: self.gene_counts, flank_counts: self.flank_counts }
+        Input { pairs: self.pairs, total: self.total, gene_counts: self.gene_counts, flank_counts: self.flank_counts, shared_counts: self.shared_counts }
     }
 }
 

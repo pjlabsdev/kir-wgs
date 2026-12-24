@@ -1233,6 +1233,7 @@ dependencies = [
  "gc-panel",
  "libc",
  "md-5",
+ "memchr",
  "noodles",
  "rayon",
  "serde",

@@ -11,8 +11,8 @@ measured best on the development and check sets ([validation](../../validation/R
 | Variable | Default | Effect |
 |---|---|---|
 | `KIR_RECRUIT_MIN` | 20 | 31-mers a mate must share with a KIR allele for its pair to be kept; a single shared 31-mer would also keep reads of repeats (Alu, L1) from elsewhere in the genome |
-| `KIR_INTRON_W` | 0.03 | weight of an edit outside the exons (exon edits count 1); 0.125 before |
-| `KIR_INTRON_CHECK` | 0.125 | a second fit with this intron weight; a copy is certain only as far as both fits agree (`off`: no second fit) |
+| `KIR_INTRON_W` | 0.1 | weight of an edit outside the exons (exon edits count 1); 0.03 in version 1.0 |
+| `KIR_INTRON_CHECK` | off | a second fit with this intron weight; a copy is certain only as far as both fits agree; 0.125 in version 1.0 |
 | `KIR_FLOOR` | 1 | background of a pair in edits: a pair explained worse by every allele adds little; 6 before |
 | `KIR_MARGIN` | 7 | log-likelihood margin; alleles within it are not ruled out and shorten the certain name |
 | `KIR_PAIR=0` | on | no joint search over two copies of a gene |
@@ -35,6 +35,27 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_NOVEL_OWN_DEPTH` | 0 | own reads with the known base a gene needs to be cleared of a shared site |
 | `KIR_NOVEL_SUPPORT=0` | on | no check that reads carry the bases only the called allele has; with the check, a called allele is certain only as a gene when at coding positions where it differs from every other called allele of its gene no read fits only it while the others are covered |
 | `KIR_NOVEL_SUPPORT_MIN` | 2 | such positions without a read that make a called allele uncertain |
+| `KIR_PANEL` | built in | `0`: no haplotype panel; the database is then typed as version 1.0 did (all switches below that name version 1.0 fall back too). A file name: another panel, made with `kir-wgs-validate panel` |
+| `KIR_PANEL_SKIP` | none | samples whose haplotypes are left out of the panel (`A,B`); needed to measure a sample whose assembly is in the panel |
+| `KIR_CN_JOINT=0` | on | copy number gene by gene from the gene's own 31-mers, as version 1.0, instead of all genes together |
+| `KIR_CN_PANEL=0` | on | 31-mers for the copy number are not checked against the panel |
+| `KIR_CN_PLACES` | 12 | windows of 150 bases per gene copy and set of genes that must carry 31-mers for the joint copy number |
+| `KIR_PIECES=0` | on | every read is aligned to every whole allele sequence, as version 1.0, instead of once per distinct piece |
+| `KIR_PSEUDO=0` | on | the pseudo-exon 3 of the two-domain genes counts as an exon, as version 1.0 |
+| `KIR_LOST=0` | on | a mate that fits exons of other alleles but nothing of this one costs nothing in the exon view, as version 1.0 |
+| `KIR_LAMBDA` | 10 | log-likelihood cost of one exon edit; 4.6 in version 1.0 |
+| `KIR_PRIOR` | 1 | weight of how common a coding sequence is among the known haplotypes; 0 in version 1.0 |
+| `KIR_PAIR_CDS` | 40 | coding sequences the pair search takes besides the best alleles; 0 in version 1.0 |
+| `KIR_MOSAIC` | 12 | introns may be put together from several known copies, at this cost per change; `0`: only whole known copies, as version 1.0 |
+| `KIR_MOSAIC_MARGIN` | 14 | log-likelihood margin of the mosaic model: coding sequences within it are not ruled out; `0`: `KIR_MARGIN` alone |
+| `KIR_CROSS=0` | on | no search over copies of two genes that share reads (KIR2DL5 and KIR3DP1) |
+| `KIR_CROSSED=0` | on | no search for pairs with crossed-over halves (KIR3DL3\*001+\*007 against \*003+\*019) |
+| `KIR_LINK=0` | on | the alleles of the other genes say nothing about those of one gene |
+| `KIR_MOVED` | 2 | margin by which a rare allele is not certain when a common allele next to a new allele explains the reads as well; `0`: off |
+| `KIR_PHASE` | 12 | added to the margin when two copies of a gene and an alternative pair have the same coding bases, only joined differently; `0`: the usual margin |
+| `KIR_BODY_LENGTH=0` | on | the mosaic model weights a read pair by the whole length of the entry that stands for a coding sequence, flanks included, instead of the length from the first to the last exon of the entries with the same exons |
+| `KIR_SPECTRUM=0` | on | no check whether the called coding sequences together explain the 21-mers of the reads, and alternatives without a single read stay possible |
+| `KIR_STARTS=0` | on | read by `build-db`: entries that start late keep their missing first bases, as version 1.0 |
 | `KIR_FILL_INTRONS=0` | on | read by `build-db`: no completed second sequence for entries that lack introns (the earlier database, byte for byte) |
 
 ## Other switches
@@ -47,4 +68,4 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_WGS_LANG` | first language of the result page, `de` or `en` |
 | `KIR_WGS_COMMIT` | set at build time: the commit shown in the log and on the page |
 | `KIR_TEST_IO_FAULT` | test only: the first read pass fails once after this many records |
-| `KIR_DEBUG`, `KIR_FORCE`, `KIR_DUMP`, `KIR_DUMP_AL` | development only: details of the mixture model on stderr |
+| `KIR_DEBUG`, `KIR_FORCE`, `KIR_FORCE_PAIRS`, `KIR_DUMP`, `KIR_DUMP_AL`, `KIR_MOSAIC_DEBUG` | development only: details of the mixture model on stderr |

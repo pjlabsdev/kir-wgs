@@ -7,7 +7,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 
-$BaseRel = '2150'
+$BaseRel = '2160'
 $Repo = 'pjlabsdev/kir-wgs'
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -186,8 +186,9 @@ if ($Rel -notmatch '^\d{3,4}$') {
 $Db = if ($env:KIR_WGS_DB) { $env:KIR_WGS_DB } elseif ($Rel -eq $BaseRel) { Join-Path $Here 'ref\kirdb' } else { Join-Path $Here "ref\kirdb_$Rel" }
 $dbFile = Join-Path $Db 'kirdb.json.gz'
 if (Test-Path $dbFile) {
-  & $Bin --check-db $Db *> $null
-  if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $dbFile -ErrorAction SilentlyContinue }
+  # built again: a database the program cannot read, and one of version 1.0 (rev 0) next to this file
+  $chk = & $Bin --check-db $Db 2>$null | Out-String
+  if ($LASTEXITCODE -ne 0 -or (-not $env:KIR_WGS_DB -and $chk -match ' rev 0\s*$')) { Remove-Item -LiteralPath $dbFile -ErrorAction SilentlyContinue }
 }
 if (-not (Test-Path $dbFile)) {
   Write-Host ''

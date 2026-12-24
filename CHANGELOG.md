@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **Typing with a haplotype panel.** The program now holds the KIR gene copies of 446 assembled haplotypes (223 people, HPRC release 2, open data; `data/panel.txt.gz`, 131 KB), whole genes with introns. A database built with this version has them beside the IPD-KIR alleles, and typing uses them in these ways, each with its own switch ([switches](docs/manual/switches.md)):
+  - copy number of all genes together, from the 31-mers that a fixed set of genes shares (`KIR_CN_JOINT`), and gene-specific 31-mers that hold on the haplotypes of the panel (`KIR_CN_PANEL`);
+  - a copy is a coding sequence plus a path through the introns of all known copies (`KIR_MOSAIC`), searched also over pairs of copies with crossed halves (`KIR_CROSSED`) and over genes that share reads (`KIR_CROSS`);
+  - alleles of neighbouring genes that sit together on known haplotypes support each other (`KIR_LINK`); common coding sequences count more than rare ones (`KIR_PRIOR`);
+  - certainty from the mosaic model (`KIR_MOSAIC_MARGIN`, `KIR_MOVED`);
+  - the called coding sequences of all genes are compared with the 21-mers and 31-mers of the reads (`KIR_SPECTRUM`): a called sequence with a stretch that no read has, or a change that several reads carry and no called allele has, insertions and deletions too, is certain only as a gene; an alternative with a stretch that no read has is ruled out;
+  - two copies with the same coding bases that are only joined differently need a wider margin to be certain (`KIR_PHASE`);
+  - entries of IPD-KIR that start late (for example KIR2DL4\*0010302, KIR2DL1\*01101, KIR3DL3\*030) get their first bases from the nearest complete allele (`KIR_STARTS`), so that they no longer take part with a shorter coding sequence;
+  - the mosaic model weights read pairs by the length from the first to the last exon, not by the length of an entry with its flanks (`KIR_BODY_LENGTH`): KIR2DS4\*00101, whose longest entry has 16.1 kb, was often called as a rare sequence next to it;
+  - exon 3 of the genes in which it is a pseudo-exon no longer counts as coding (`KIR_PSEUDO`); a mate that aligns to the exons of other alleles but not to this one costs (`KIR_LOST`); every distinct piece of the alleles is aligned once (`KIR_PIECES`).
+
+  | samples | copy number right | alleles right at 3 digits | certain at 3 digits but wrong | distinct alleles missed | extra |
+  |---|---|---|---|---|---|
+  | 78 development | 1238 -> 1241 of 1248 | 1373 of 1424 -> 1411 of 1427 | 12 of 1073 -> 4 of 1265 | 67 -> 28 (T1K 107) | 68 -> 23 (T1K 129) |
+  | 145 check | 2292 -> 2302 of 2320 | 2618 of 2709 -> 2698 of 2725 | 9 of 2124 -> 7 of 2367 | 102 -> 37 (T1K 165) | 98 -> 35 (T1K 196) |
+  | 57 unseen | 911 -> 911 of 912 | 1014 of 1067 -> 1047 of 1067 | 8 of 784 -> 4 of 924 | 60 -> 22 (T1K 82) | 58 -> 24 (T1K 101) |
+
+  Before: the method of 1.0.0 against the same truth and IPD-KIR 2.16.0 (`validation/results/method-1.0`). Run time 8.9 s wall, 27.2 s CPU, 689 MB (T1K 18.0 s, 61.2 s, 776 MB; `validation/results/timing`).
+
+  Lower depth, 10 development samples, new method: copy number right for 160 of 160 genes at 30x, 15x and 10x; certain at 3 digits 161, 105 and 64 copies, none wrong; distinct 3-digit alleles found 162, 162 and 160 of 162 (`validation/results/depth`).
+
+  A database of version 1.0, or one built with `KIR_PANEL=0`, is typed as before (byte-identical `.tsv`, `.json` and `.details.json` on 12 samples). **Build the database again** (`kir-wgs build-db`) to get the new method; the start file does it by itself for the database in its own folder. Result formats and schemas are unchanged.
+- The start file and the manual use IPD-KIR 2.16.0 (2352 alleles, 48 more than 2.15.0); `kir-wgs --check-db` also prints the revision of the database.
+- `kir-wgs-validate truth` and `eval`: entries that start late are completed as in the database, and a copy that ends with all that such an entry holds counts as this allele; where two assignments of calls to true copies are equally good, the one with fewer wrong certain statements counts (HG01243).
+- `kir-wgs-validate truth`: gene copies are searched in windows and again beside every copy found, so two copies of a gene on one contig are both in the truth table (for example KIR2DL4 and KIR3DL1 of HG02630); part of the copy-number "errors" of 1.0.0 were gaps of the truth. New command `kir-wgs-validate panel`.
 - `CONTRIBUTING.md` and issue forms for bug reports, feature requests and validation requests; the README says which validation data are wanted most.
 - README: a "Quickstart" box and a section "Why this is different" at the top, so that a first visitor sees in a few lines how to start and what the tool does better; every number there also stands in the tables further down (test `tests/readme_top.rs`).
 - BAM/CRAM on an unknown assembly (length of chr19 neither GRCh38 nor GRCh37, for example T2T-CHM13) now stops with KW-E019 "unknown genome assembly" instead of a warning and a run with the GRCh38 KIR coordinates, which read the wrong place of that assembly. GRCh38 and GRCh37 (hs37d5, hg19) are recognised automatically as before; FASTQ input is not affected.

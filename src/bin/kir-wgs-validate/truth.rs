@@ -225,6 +225,11 @@ fn project(h: &gc_panel::Hit, qpos: usize) -> Option<usize> {
     Some(j)
 }
 
+/// mismatches plus gaps, a gap of any length once
+fn diffs(h: &gc_panel::Hit) -> usize {
+    h.ops.iter().map(|&(op, l)| match op { b'X' => l as usize, b'=' => 0, _ => 1 }).sum()
+}
+
 struct Locus {
     seq: usize,
     r_st: usize,
@@ -236,8 +241,14 @@ struct Locus {
     hit: gc_panel::Hit,
 }
 
-pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
-    let db = load(dat);
+/// fasta: also write every gene copy with its introns and flanks (header: gene, names or nearest
+/// allele, exons as num:start-end, coding intervals, place), the input of the haplotype panel
+pub fn truth(dat: &str, sample: &str, hap: &str, region: &str, fasta: Option<&str>) {
+    let mut fa = String::new();
+    let mut db = load(dat);
+    // coding sequences as the entries give them, for the entries that start late
+    let given: Vec<(Vec<u8>, String)> = db.alleles.iter().map(|a| (a.cds_seq(), a.name.clone())).filter(|x| x.0.len() > 900 && !x.0.starts_with(b"ATG")).collect();
+    kirdb::complete_starts(&mut db.alleles);
     let al = &db.alleles;
     let ctg = read_fasta(region);
     // both strands as separate sequences: only forward hits are used
@@ -253,26 +264,85 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
     opts.max_align = 200;
     opts.per_group = 0;
     opts.chain_ratio = 0.0;
-    let idx = Index::new(names.clone(), seqs.clone(), opts);
-    let gal: Vec<usize> = (0..al.len()).filter(|&i| al[i].genomic && !al[i].cds.is_empty()).collect();
+    // an entry without exon 1 (KIR3DL3*00202) cannot say where the coding sequence of a copy starts:
+    // two copies of KIR3DL3 had a coding sequence without exon 1 and counted as new
+    let headless = |i: usize| !al[i].exons.iter().any(|e| e.num == 1);
+    let gal: Vec<usize> = (0..al.len()).filter(|&i| al[i].genomic && !al[i].cds.is_empty() && !headless(i)).collect();
     use rayon::prelude::*;
+    // representatives for finding the loci: per gene up to 3 genomic alleles (16 in later rounds), evenly over its names;
+    // the best allele of a locus is then searched among all alleles of the genes that fit it
+    let pick = |per: usize| -> Vec<usize> {
+        let mut by_gene: std::collections::BTreeMap<&str, Vec<usize>> = Default::default();
+        for &i in &gal {
+            by_gene.entry(&al[i].gene).or_default().push(i);
+        }
+        by_gene.values().flat_map(|v| { let n = v.len().min(per); (0..n).map(|k| v[k * v.len() / n]).collect::<Vec<_>>() }).collect()
+    };
+    let (reps, more) = (pick(3), pick(16));
+    // the aligner reports one placement of an allele where a gene stands twice on a contig (KIR2DL4 and
+    // KIR3DS1 of HG02630, KIR2DL1 of HG03369): the loci found are masked and the search is repeated
+    // until a round finds none. Without this 24 gene copies of the 223 HPRC samples were missing.
+    let mut loci: Vec<Locus> = vec![];
+    let mut masked = seqs.clone();
+    for round in 0..8 {
+    // what the representatives leave (KIR2DS4*0010108, 83 edits from the others) is searched with
+    // more of them
+    // every haplotype ends with KIR3DL2 or with a fusion of KIR3DL1 and KIR3DL2 (KIR3DL1*059 and its
+    // like, too far from other alleles): without KIR3DL2 all alleles of the two are searched
+    let fusion: Vec<usize> = if round > 0 && !loci.iter().any(|l| al[l.best].gene == "KIR3DL2") { gal.iter().copied().filter(|&i| al[i].gene == "KIR3DL1" || al[i].gene == "KIR3DL2").collect() } else { vec![] };
+    let query: Vec<usize> = if round == 0 { reps.clone() } else { more.iter().chain(&fusion).copied().collect() };
+    let before = loci.len();
+    // windows of 40 kb every 20 kb: every gene (at most 17 kb) lies whole in one, and two equal
+    // copies on a contig cannot be chained into one placement
+    let mut win: Vec<(usize, usize)> = vec![];
+    let mut wseq: Vec<Vec<u8>> = vec![];
+    for (i, m) in masked.iter().enumerate() {
+        let mut p = 0;
+        loop {
+            let e = (p + 40_000).min(m.len());
+            if m[p..e].iter().any(|&c| c != b'N') {
+                win.push((i, p));
+                wseq.push(m[p..e].to_vec());
+            }
+            if e == m.len() {
+                break;
+            }
+            p += 20_000;
+        }
+    }
+    if win.is_empty() {
+        break;
+    }
+    let idx = Index::new((0..win.len()).map(|i| i.to_string()).collect(), wseq, opts.clone());
     // every forward hit that spans the allele's CDS from first to last base
-    let hits: Vec<(usize, gc_panel::Hit)> = gal
+    let hits: Vec<(usize, gc_panel::Hit)> = query
         .par_iter()
         .flat_map_iter(|&i| {
             let a = &al[i];
             let (c0, c1) = (a.cds[0].0, a.cds.last().unwrap().1);
-            idx.map(&a.seq).into_iter().filter(move |h| h.fwd && h.q_st <= c0 && h.q_en >= c1).map(move |h| (i, h))
+            idx.map(&a.seq)
+                .into_iter()
+                .map(|mut h| {
+                    let (q, p) = win[h.seq];
+                    h.seq = q;
+                    h.r_st += p;
+                    h.r_en += p;
+                    h
+                })
+                // in what is left after masking a distant gene fragment can match: a KIR gene copy is
+                // at most a few hundred differences (recombinants included) from its nearest allele;
+                // a gap counts once (KIR3DP1 of HG02257 has 1.5 kb more than any allele)
+                .filter(move |h| h.fwd && h.q_st <= c0 && h.q_en >= c1 && diffs(h) * 20 <= h.q_en - h.q_st).map(move |h| (i, h))
         })
         .collect();
     // loci: overlapping hits on the same sequence; best = fewest edits per aligned base
-    let mut loci: Vec<Locus> = vec![];
     let mut hs = hits;
     hs.sort_by(|a, b| {
         let ra = a.1.nm as f64 / (a.1.q_en - a.1.q_st) as f64;
         let rb = b.1.nm as f64 / (b.1.q_en - b.1.q_st) as f64;
         ra.partial_cmp(&rb).unwrap().then((b.1.q_en - b.1.q_st).cmp(&(a.1.q_en - a.1.q_st))).then(a.0.cmp(&b.0))
     });
+    let all = hs.clone();
     for (i, h) in hs {
         let ov = loci.iter().position(|l| {
             if l.seq != h.seq {
@@ -292,6 +362,51 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
             loci.push(Locus { seq: h.seq, r_st: h.r_st, r_en: h.r_en, best: i, nm: h.nm, alen: h.q_en - h.q_st, hit: h });
         }
     }
+    if loci.len() == before {
+        break;
+    }
+    let found: Vec<Locus> = loci
+        .drain(before..)
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .map(|l| {
+            const PAD: usize = 1000;
+            let (p, e) = (l.r_st.saturating_sub(PAD), (l.r_en + PAD).min(masked[l.seq].len()));
+            let genes: AHashSet<&str> = all
+                .iter()
+                .filter(|(_, h)| h.seq == l.seq && h.r_en.min(l.r_en).saturating_sub(h.r_st.max(l.r_st)) * 2 > l.r_en - l.r_st)
+                .filter(|(_, h)| h.nm as f64 / (h.q_en - h.q_st) as f64 <= l.nm as f64 / l.alen as f64 + 0.02)
+                .map(|(i, _)| al[*i].gene.as_str())
+                .collect();
+            let one = Index::new(vec!["l".into()], vec![masked[l.seq][p..e].to_vec()], opts.clone());
+            let mut best = l;
+            for &i in gal.iter().filter(|&&i| genes.contains(al[i].gene.as_str())) {
+                let (c0, c1) = (al[i].cds[0].0, al[i].cds.last().unwrap().1);
+                for mut h in one.map(&al[i].seq) {
+                    if !h.fwd || h.q_st > c0 || h.q_en < c1 {
+                        continue;
+                    }
+                    h.seq = best.seq;
+                    h.r_st += p;
+                    h.r_en += p;
+                    let (n, b) = (h.q_en - h.q_st, best.alen);
+                    // fewest edits per base, then the longer one, then the first name
+                    let o = (h.nm * b).cmp(&(best.nm * n)).then(b.cmp(&n)).then(i.cmp(&best.best));
+                    if o.is_lt() {
+                        best = Locus { seq: best.seq, r_st: h.r_st, r_en: h.r_en, best: i, nm: h.nm, alen: n, hit: h };
+                    }
+                }
+            }
+            best
+        })
+        .collect();
+    loci.extend(found);
+    for l in &loci[before..] {
+        masked[l.seq][l.r_st..l.r_en].fill(b'N');
+        let len = seqs[l.seq].len();
+        masked[l.seq ^ 1][len - l.r_en..len - l.r_st].fill(b'N');
+    }
+    }
     // coding sequences of all alleles, grouped by sequence
     let mut by_cds: AHashMap<Vec<u8>, Vec<usize>> = AHashMap::new();
     let mut by_prot: AHashMap<String, Vec<usize>> = AHashMap::new();
@@ -308,20 +423,29 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
     for l in &loci {
         let a = &al[l.best];
         // the locus CDS: the best allele's CDS intervals projected onto the assembly
-        let mut cds = vec![];
-        let mut ok = true;
-        for &(x, y) in &a.cds {
-            match (project(&l.hit, x), project(&l.hit, y)) {
-                (Some(p), Some(q)) if p <= q => cds.extend_from_slice(&seqs[l.seq][p..q]),
-                _ => ok = false,
+        let project_cds = |i: usize, h: &gc_panel::Hit| {
+            let mut c: Vec<u8> = vec![];
+            for &(x, y) in &al[i].cds {
+                match (project(h, x), project(h, y)) {
+                    (Some(p), Some(q)) if p <= q => c.extend_from_slice(&seqs[l.seq][p..q]),
+                    _ => return (c, false),
+                }
             }
-        }
+            (c, true)
+        };
+        let (cds, ok) = project_cds(l.best, &l.hit);
         let (n, strand) = names[l.seq].split_once('\t').unwrap();
         let len = seqs[l.seq].len();
         let (st, en) = if strand == "+" { (l.r_st, l.r_en) } else { (len - l.r_en, len - l.r_st) };
         let prot = translate(&cds);
-        let (same_cds, dist, nearest) = match by_cds.get(&cds) {
-            Some(v) => (v.iter().map(|&i| al[i].name.clone()).collect::<Vec<_>>(), 0, String::new()),
+        // an entry whose coding sequence starts late (KIR3DL3*030 without its first 49 bases) has the
+        // name when all it holds is the same; the longest such entries count
+        let late = || {
+            let n = given.iter().filter(|x| cds.ends_with(&x.0)).map(|x| x.0.len()).max()?;
+            Some(given.iter().filter(|x| x.0.len() == n && cds.ends_with(&x.0)).map(|x| x.1.clone()).collect::<Vec<_>>())
+        };
+        let (same_cds, dist, nearest) = match by_cds.get(&cds).map(|v| v.iter().map(|&i| al[i].name.clone()).collect::<Vec<_>>()).or_else(late) {
+            Some(v) => (v, 0, String::new()),
             None => {
                 let mut best = (u32::MAX, vec![]);
                 for (s, v) in &cds_list {
@@ -340,11 +464,23 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
         };
         let same_prot: Vec<String> = {
             let mut v: Vec<String> = by_prot.get(&prot).map(|v| v.iter().map(|&i| kirdb::field(&al[i].name, 1)).collect()).unwrap_or_default();
+            // the protein of an entry that starts late is known as far as the entry goes
+            v.extend(same_cds.iter().map(|n| kirdb::field(n, 1)));
             v.sort();
             v.dedup();
             v
         };
-        let gene = if let Some(x) = same_cds.first() { x.split('*').next().unwrap().to_string() } else { nearest.split('*').next().unwrap_or("").to_string() };
+        let gene = if let Some(x) = same_cds.first() { x.split('*').next().unwrap().to_string() } else if let Some(x) = same_prot.first() { x.split('*').next().unwrap().to_string() } else { nearest.split('*').next().unwrap_or("").to_string() };
+        if fasta.is_some() && ok {
+            const PAD: usize = 500;
+            let (p, e) = (l.r_st.saturating_sub(PAD), (l.r_en + PAD).min(len));
+            let ex: Option<Vec<String>> = a.exons.iter().map(|x| Some(format!("{}:{}-{}", x.num, project(&l.hit, x.st)? - p, project(&l.hit, x.en)? - p))).collect();
+            let cx: Vec<String> = a.cds.iter().filter_map(|x| Some(format!("{}-{}", project(&l.hit, x.0)? - p, project(&l.hit, x.1)? - p))).collect();
+            if let Some(ex) = ex {
+                let nm = if same_cds.is_empty() { format!("new:{dist}:{}", nearest.split(',').next().unwrap_or("")) } else { kirdb::field(&same_cds[0], 2) };
+                fa += &format!(">{sample}.{hap}\t{gene}\t{nm}\t{}\t{}\t{st}\n{}\n", ex.join(","), cx.join(","), String::from_utf8_lossy(&seqs[l.seq][p..e]));
+            }
+        }
         let mut sc = same_cds.clone();
         sc.sort();
         writeln!(
@@ -362,5 +498,7 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str) {
         )
         .unwrap();
     }
+    if let Some(f) = fasta {
+        std::fs::write(f, fa).unwrap_or_else(|e| panic!("{f}: {e}"));
+    }
 }
-

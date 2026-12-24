@@ -83,7 +83,7 @@ fn max_nm() -> usize {
     std::env::var("KIR_NOVEL_NM").ok().and_then(|v| v.parse().ok()).unwrap_or(3)
 }
 
-fn aa(c: &[u8]) -> u8 {
+pub fn aa(c: &[u8]) -> u8 {
     let i = |b: u8| match b {
         b'T' => 0,
         b'C' => 1,
@@ -117,6 +117,19 @@ fn exon_map(seq: &[u8], exons: &[(u32, usize, usize)], cds: &[u8]) -> Vec<(usize
 
 fn revcomp(s: &[u8]) -> Vec<u8> {
     s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', _ => b'N' }).collect()
+}
+
+/// the 15-mers of a sequence as numbers, until f returns false
+fn mers15(s: &[u8], mut f: impl FnMut(u32) -> bool) {
+    let (mut v, mut l) = (0u32, 0);
+    for &c in s {
+        let c = match c { b'A' => 0, b'C' => 1, b'G' => 2, b'T' => 3, _ => { l = 0; continue } };
+        v = (v << 2 | c) & 0x3fff_ffff;
+        l += 1;
+        if l >= 15 && !f(v) {
+            return;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -171,11 +184,32 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], log: &dyn Fn(String)) -> 
     opts.max_align = 200;
     let idx = gc_panel::Index::new(names.clone(), seqs.clone(), opts);
     let n = called.len();
+    // only a pair with a base in an exon counts below: pairs without a 15-mer from an exon or its
+    // surroundings (one read length) are not aligned (a third of the time, same result)
+    let near: ahash::AHashSet<u32> = {
+        let reach = pairs.iter().flat_map(|p| p.seq.iter().map(|s| s.len())).max().unwrap_or(0) + 40;
+        let mut k = ahash::AHashSet::new();
+        for (s, e) in seqs.iter().zip(&emap) {
+            for x in e {
+                let r = &s[x.0.saturating_sub(reach)..(x.1 + reach).min(s.len())];
+                mers15(r, |v| { k.insert(v); true });
+                mers15(&revcomp(r), |v| { k.insert(v); true });
+            }
+        }
+        k
+    };
     let t = pairs
         .par_chunks(2048)
         .map(|ch| {
             let mut t = Tally::default();
             for p in ch {
+                let mut touches = false;
+                for m in &p.seq {
+                    mers15(m, |v| { touches |= near.contains(&v); !touches });
+                }
+                if !touches {
+                    continue;
+                }
                 let hits: [Vec<gc_panel::Hit>; 2] = [idx.map(&p.seq[0]), idx.map(&p.seq[1])];
                 // best hit per allele and mate
                 let mut best: Vec<[Option<usize>; 2]> = vec![[None, None]; n];
