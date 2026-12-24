@@ -96,7 +96,8 @@ fn main() {
         Some("--version") | Some("-V") => println!("kir-wgs {}", env!("CARGO_PKG_VERSION")),
         // for the start file: can this program read the database? (exit 0 yes, 1 no)
         Some("--check-db") => match a.get(2).map(|d| db::load(d)) {
-            Some(Ok(d)) => println!("kir-wgs database {} IPD-KIR {}", d.schema, d.release),
+            // "rev 0": built by version 1.0, without the haplotype panel; the start file builds it again
+            Some(Ok(d)) => println!("kir-wgs database {} IPD-KIR {} rev {}", d.schema, d.release, d.rev),
             Some(Err(e)) => errors::fail("KW-E003", &e),
             None => errors::fail("KW-E001", "usage: kir-wgs --check-db DBDIR"),
         },
@@ -216,7 +217,7 @@ fn run(a: &[String], trace: Vec<String>) {
     log(&format!("flank median {fm}"));
 
     let st = runlog::begin("typing");
-    let mut ty = kirwgs::typing::run(&db, &inp.pairs, &cn, &|m| log(&m));
+    let mut ty = kirwgs::typing::run(&db, &inp.pairs, &cn, fm as f64, &|m| log(&m));
     let nv = kirwgs::novel::check(&db, &inp.pairs, &ty.copies, &|m| log(&m));
     for (c, (cap, sites)) in ty.copies.iter_mut().zip(nv) {
         c.cap = cap;
@@ -225,18 +226,35 @@ fn run(a: &[String], trace: Vec<String>) {
             runlog::decision("typing", &c.group, &format!("{} is a new allele near this name", c.allele), if cap == "3" { "reads carry a new coding site that keeps the amino acid: certain at most at 3 digits" } else { "reads carry a new coding site: only the gene is certain" }, json!({"sites": c.novel}));
         }
     }
+    // do the called sequences together explain the reads? (crate::spectrum)
+    let new: Vec<bool> = ty.copies.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE).collect();
+    let sp = kirwgs::spectrum::check(&db, &inp.pairs, &ty.copies, fm as f64, &new, &|m| log(&m));
+    // two copies of a gene with new sites, one of them with another protein: which copy a site is on is
+    // then open (HG00140: KIR3DL3*014 and *001 called, truth *01307 and a new one)
+    let open: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty() && ty.copies.iter().zip(&new).any(|(o, &n)| n && o.group == c.group)).collect();
+    for ((c, v), open) in ty.copies.iter_mut().zip(sp).zip(open) {
+        if open && db.rev > 0 && std::env::var("KIR_SPECTRUM").map_or(true, |v| v != "0") {
+            c.cap = kirwgs::novel::CAP_GENE;
+        }
+        if !v.is_empty() {
+            c.cap = kirwgs::novel::CAP_GENE;
+            runlog::decision("typing", &c.group, &format!("{} does not explain all reads", c.allele), "the reads carry a coding sequence that no called copy has: only the gene is certain", json!({"sites": v}));
+            c.novel.extend(v);
+        }
+    }
     // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:
     // the reads can fit it, but the name cannot be certain. In the evaluation such a call never
     // equals the coding sequence of an assembled copy: 78 development samples 42 certain calls of
     // such entries, 30 check samples 8, 115 further samples 37 (KIR_PARTIAL_CERT=1: as before)
     if std::env::var("KIR_PARTIAL_CERT").map_or(true, |v| v != "1") {
         for c in ty.copies.iter_mut() {
-            if db.alleles.iter().any(|a| a.name == c.allele && !a.filled.is_empty()) {
+            if db.alleles.iter().any(|a| a.name == c.allele && a.partial) {
                 c.cap = kirwgs::novel::CAP_GENE;
                 runlog::decision("typing", &c.group, &format!("{} is an entry without all exons", c.allele), "its protein is not fully known: only the gene is certain", json!({}));
             }
         }
     }
+    kirwgs::panel::names(&db, &mut ty.copies);
     for c in &ty.copies {
         runlog::trace(&c.group, "copy", json!({"allele": c.allele, "equal": c.equal, "close": c.close}));
     }

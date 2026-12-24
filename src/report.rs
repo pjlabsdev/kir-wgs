@@ -21,9 +21,9 @@ pub struct Val {
     pub cert3_wrong: u64,
 }
 pub const VALIDATION: [Val; 3] = [
-    Val { id: "dev", samples: 78, cn_ok: 1235, cn_n: 1248, known3: 1409, ok3: 1357, cert3: 1091, cert3_wrong: 13 },
-    Val { id: "check", samples: 145, cn_ok: 2288, cn_n: 2320, known3: 2684, ok3: 2597, cert3: 2150, cert3_wrong: 11 },
-    Val { id: "unseen", samples: 57, cn_ok: 901, cn_n: 912, known3: 1035, ok3: 983, cert3: 771, cert3_wrong: 11 },
+    Val { id: "dev", samples: 78, cn_ok: 1241, cn_n: 1248, known3: 1427, ok3: 1411, cert3: 1265, cert3_wrong: 4 },
+    Val { id: "check", samples: 145, cn_ok: 2302, cn_n: 2320, known3: 2725, ok3: 2698, cert3: 2367, cert3_wrong: 7 },
+    Val { id: "unseen", samples: 57, cn_ok: 911, cn_n: 912, known3: 1067, ok3: 1047, cert3: 924, cert3_wrong: 4 },
 ];
 
 /// genes that only B haplotypes carry (the usual A/B definition: a genotype without any of them is A/A)

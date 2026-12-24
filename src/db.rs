@@ -30,11 +30,18 @@ pub struct Allele {
     /// exons the entry does not have, filled in from the backbone (same layout)
     #[serde(default)]
     pub filled: Vec<(u32, usize, usize)>,
+    /// the entry lacks a coding exon, so its protein is not fully known. A filled exon alone does not
+    /// say so: a coding sequence has no pseudo-exon 3 (KIR2DL2*00602 is complete)
+    #[serde(default)]
+    pub partial: bool,
     pub cds: String,
     /// the same allele with the introns its entry (or its backbone's) lacks taken from the nearest
     /// complete genomic allele; typing uses it in place of seq
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alt: Option<Alt>,
+    /// a gene copy of the haplotype panel (crate::panel)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel: Option<crate::panel::Entry>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -157,6 +164,14 @@ pub struct Db {
     pub cn_kmers: Vec<Vec<u64>>,
     /// canonical 31-mers of the flanks (two copies)
     pub flank_kmers: Vec<u64>,
+    /// 31-mers of the panel with the copy-number groups that have them, as a bit set: every copy of
+    /// these groups has the 31-mer once and no copy of another group has it (99 % of the haplotypes)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cn_shared: Vec<(u64, u32)>,
+    /// 1: built with the haplotype panel. 0: a database of version 1.0, or KIR_PANEL=0; it is typed as
+    /// in 1.0 (intron weight, copy number gene by gene, incomplete entries)
+    #[serde(default)]
+    pub rev: u32,
 }
 
 pub const SCHEMA: &str = "kir-wgs.db.v1";
@@ -252,9 +267,120 @@ pub fn band_ed(a: &[u8], b: &[u8], w: usize) -> Option<u32> {
     (v < INF).then_some(v)
 }
 
+/// Copy-number 31-mers against the panel: the 31-mers of a gene are those of 90 % of the IPD-KIR
+/// alleles, and an allele that recombined with another gene lacks part of them (KIR2DL2*004 has 42 %
+/// of the KIR2DL2 31-mers, so its copy was counted as none; KIR2DS1*004 carries 43 % of the KIR2DL1
+/// ones). Kept are the 31-mers with the fewest panel haplotypes that contradict them: a copy of the
+/// gene without the 31-mer, or a copy of another gene with it. They must still come from enough
+/// places of the gene, because the depth at one place says little.
+fn refine_cn_kmers(db: &mut Db) {
+    const PLACES: usize = 12; // windows of 150 bases, about one read length
+    let want: usize = std::env::var("KIR_CN_PLACES").ok().and_then(|v| v.parse().ok()).unwrap_or(PLACES);
+    let ng = db.cn_groups.len();
+    // candidates: the 31-mers of the panel copies that most copies of one gene have (the IPD-KIR
+    // entries leave only 107 for KIR2DL1, at 5 places)
+    let mut n: Vec<usize> = vec![0; ng];
+    let mut twice: ahash::AHashSet<u64> = ahash::AHashSet::new();
+    let mut cnt: ahash::AHashMap<u64, Vec<(u8, u32)>> = ahash::AHashMap::new();
+    for a in &db.alleles {
+        let Some(p) = &a.panel else { continue };
+        let g = db.cn_groups.iter().position(|x| x == cn_group(&a.gene)).unwrap();
+        n[g] += p.src.len();
+        let (st, en) = (a.exons.iter().map(|e| e.1).min().unwrap_or(0), a.exons.iter().map(|e| e.2).max().unwrap_or(a.seq.len()));
+        let mut seen = ahash::AHashSet::new();
+        kmers(&a.seq.as_bytes()[st..en], |_, k| {
+            if !seen.insert(k) {
+                twice.insert(k);
+            } else {
+                let v = cnt.entry(k).or_default();
+                match v.iter_mut().find(|x| x.0 == g as u8) {
+                    Some(x) => x.1 += p.src.len() as u32,
+                    None => v.push((g as u8, p.src.len() as u32)),
+                }
+            }
+        });
+    }
+    let fset: ahash::AHashSet<u64> = { let mut f = ahash::AHashSet::new(); for (_, s) in flank_seqs() { kmers(&s, |_, k| { f.insert(k); }); } f };
+    // 31-mers fixed in every group, shared ones included
+    let mut shared: Vec<(u64, u32)> = cnt
+        .iter()
+        .filter(|(k, _)| *k % 3 == 0 && !twice.contains(*k) && !fset.contains(*k))
+        .filter_map(|(&k, v)| {
+            let mut m = 0u32;
+            for &(g, c) in v {
+                let (c, n) = (c as usize, n[g as usize]);
+                if c * 100 >= n * 99 { m |= 1 << g } else if c * 100 > n { return None }
+            }
+            (m != 0).then_some((k, m))
+        })
+        .collect();
+    shared.sort_unstable();
+    eprintln!("copy number: {} 31-mers with a fixed set of genes", shared.len());
+    db.cn_shared = shared;
+    let mut cand: Vec<Vec<u64>> = vec![vec![]; ng];
+    for (k, v) in cnt {
+        let Some(&(g, c)) = v.iter().max_by_key(|x| x.1) else { continue };
+        let other: u32 = v.iter().filter(|x| x.0 != g).map(|x| x.1).sum();
+        if c as usize * 10 >= n[g as usize] * 9 && other as usize * 100 <= n[g as usize] * 2 && !fset.contains(&k) {
+            cand[g as usize].push(k);
+        }
+    }
+    for g in 0..ng {
+        if n[g] >= 30 {
+            cand[g].sort_unstable();
+            db.cn_kmers[g] = std::mem::take(&mut cand[g]);
+        }
+    }
+    let mut at: ahash::AHashMap<u64, (usize, usize)> = ahash::AHashMap::new();
+    for (g, v) in db.cn_kmers.iter().enumerate() {
+        for (i, &k) in v.iter().enumerate() {
+            at.insert(k, (g, i));
+        }
+    }
+    let mut miss: Vec<Vec<usize>> = db.cn_kmers.iter().map(|v| vec![0; v.len()]).collect();
+    let mut place: Vec<Vec<Option<usize>>> = db.cn_kmers.iter().map(|v| vec![None; v.len()]).collect();
+    for a in &db.alleles {
+        let Some(p) = &a.panel else { continue };
+        let g = db.cn_groups.iter().position(|x| x == cn_group(&a.gene)).unwrap();
+        let mut has: Vec<u8> = vec![0; db.cn_kmers[g].len()];
+        let st = a.exons.iter().map(|e| e.1).min().unwrap_or(0);
+        kmers(a.seq.as_bytes(), |pos, k| {
+            if let Some(&(h, i)) = at.get(&k) {
+                if h == g {
+                    has[i] = has[i].saturating_add(1);
+                    place[g][i].get_or_insert(pos.saturating_sub(st) / 150);
+                } else {
+                    miss[h][i] += p.src.len();
+                }
+            }
+        });
+        for (i, &n) in has.iter().enumerate() {
+            if n != 1 {
+                miss[g][i] += p.src.len();
+            }
+        }
+    }
+    for g in 0..ng {
+        let places = |t: usize| -> usize { (0..miss[g].len()).filter(|&i| miss[g][i] <= t).filter_map(|i| place[g][i]).collect::<std::collections::BTreeSet<_>>().len() };
+        let all = places(usize::MAX);
+        let mut levels: Vec<usize> = miss[g].clone();
+        levels.sort_unstable();
+        levels.dedup();
+        let Some(&t) = levels.iter().find(|&&t| places(t) >= want.min(all * 6 / 10)) else { continue };
+        let keep: Vec<u64> = db.cn_kmers[g].iter().zip(&miss[g]).filter(|x| *x.1 <= t).map(|x| *x.0).collect();
+        eprintln!("copy-number 31-mers of {}: {} of {} kept, {} of {all} places, contradicted by at most {t} haplotypes", db.cn_groups[g], keep.len(), db.cn_kmers[g].len(), places(t));
+        db.cn_kmers[g] = keep;
+    }
+}
+
 /// build the database; an error carries its code (KW-E030: not a kir.dat, KW-E031: cannot write)
 pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
-    let kd = kirdb::read(dat).map_err(|e| ("KW-E030", e))?;
+    let mut kd = kirdb::read(dat).map_err(|e| ("KW-E030", e))?;
+    // not in a database of the 1.0 method, which must stay as it was
+    let starts = std::env::var("KIR_PANEL").map_or(true, |v| v != "0") && std::env::var("KIR_STARTS").map_or(true, |v| v != "0");
+    if starts {
+        kirdb::complete_starts(&mut kd.alleles);
+    }
     let src: Vec<&kirdb::Allele> = kd.alleles.iter().filter(|a| !a.cds.is_empty() && !a.gene.is_empty()).collect();
     let mut genes: Vec<String> = src.iter().map(|a| a.gene.clone()).collect();
     genes.sort();
@@ -331,12 +457,12 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
             if a.genomic {
                 let me = gen_by_gene[gi].iter().position(|b| std::ptr::eq(*b, *a)).unwrap();
                 let alt = alt_gen[gi][me].as_ref().map(|g| Alt { seq: String::from_utf8(g.seq.clone()).unwrap(), exons: g.exons.clone(), filled: vec![] });
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap(), alt };
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: true, backbone: None, exons: ex, filled: vec![], partial: false, cds: String::from_utf8(cds).unwrap(), alt, panel: None };
             }
             // nearest genomic allele by CDS (ties: first in file order)
-            let Some(bi) = nearest(&cds, &gen_by_gene[gi], &|_| true) else {
+            let Some(bi) = nearest(&cds, &gen_by_gene[gi], &|b| !starts || b.cds_seq().starts_with(b"ATG")) else {
                 // a gene without any genomic allele: keep the coding sequence itself
-                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, filled: vec![], cds: String::from_utf8(cds).unwrap(), alt: None };
+                return Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(a.seq.clone()).unwrap(), genomic: false, backbone: None, exons: ex, filled: vec![], partial: false, cds: String::from_utf8(cds).unwrap(), alt: None, panel: None };
             };
             let bb = gen_by_gene[gi][bi];
             // place every exon the entry has into the backbone's exon of the same number
@@ -347,7 +473,11 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
                 let (seq, exons, filled) = place(a, g);
                 Alt { seq: String::from_utf8(seq).unwrap(), exons, filled }
             });
-            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, filled, cds: String::from_utf8(cds).unwrap(), alt }
+            let coding = |n: u32| bb.exons.iter().any(|e| e.num == n && bb.cds.iter().any(|c| c.0 < e.en && e.st < c.1));
+            // exon 1 (34 bases, the same in nearly all alleles of a gene) is no doubt about the name:
+            // the reads are compared with the added one, and a difference is found as a new site
+            let partial = filled.iter().any(|f| coding(f.0) && !(starts && f.0 == 1));
+            Allele { name: a.name.clone(), gene: a.gene.clone(), seq: String::from_utf8(seq).unwrap(), genomic: false, backbone: Some(bb.name.clone()), exons, filled, partial, cds: String::from_utf8(cds).unwrap(), alt, panel: None }
         })
         .collect();
     // copy-number 31-mers
@@ -395,7 +525,12 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
     }
     let mut flank_kmers: Vec<u64> = fc.into_iter().filter(|&(k, c)| c == 1 && !owner.contains_key(&k)).map(|(k, _)| k).collect();
     flank_kmers.sort();
-    let db = Db { schema: SCHEMA.into(), release: kd.release.clone(), genes, alleles, cn_groups, cn_kmers, flank_kmers };
+    let mut db = Db { schema: SCHEMA.into(), release: kd.release.clone(), genes, alleles, cn_groups, cn_kmers, flank_kmers, cn_shared: vec![], rev: 0 };
+    let n = crate::panel::add_default(&mut db).map_err(|e| ("KW-E030", e))?;
+    db.rev = (n > 0) as u32;
+    if n > 0 && std::env::var("KIR_CN_PANEL").map_or(true, |v| v != "0") {
+        refine_cn_kmers(&mut db);
+    }
     std::fs::create_dir_all(outdir).map_err(|e| ("KW-E031", format!("{outdir}: {e}")))?;
     let path = format!("{outdir}/kirdb.json.gz");
     let tmp = format!("{path}.tmp");
@@ -412,9 +547,25 @@ pub fn load(dir: &str) -> Result<Db, String> {
     let f = std::fs::File::open(&path).map_err(|e| format!("{path}: {e}"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(std::io::BufReader::new(f)).read_to_string(&mut s).map_err(|e| format!("{path}: {e}"))?;
-    let db: Db = serde_json::from_str(&s).map_err(|e| format!("{path}: {e}"))?;
+    let mut db: Db = serde_json::from_str(&s).map_err(|e| format!("{path}: {e}"))?;
     if db.schema != SCHEMA {
         return Err(format!("{path}: database schema {} (this program reads {SCHEMA}); build it again with kir-wgs build-db", db.schema));
+    }
+    if db.rev == 0 {
+        for a in db.alleles.iter_mut() {
+            a.partial = !a.filled.is_empty();
+        }
+    }
+    // validation on a sample of the panel: its own haplotypes are left out (SAMPLE,SAMPLE,...)
+    if let Ok(skip) = std::env::var("KIR_PANEL_SKIP") {
+        let skip: Vec<&str> = skip.split(',').collect();
+        db.alleles.retain_mut(|a| match &mut a.panel {
+            Some(p) => {
+                p.src.retain(|x| !skip.contains(&x.split('.').next().unwrap_or("")));
+                !p.src.is_empty()
+            }
+            None => true,
+        });
     }
     Ok(db)
 }

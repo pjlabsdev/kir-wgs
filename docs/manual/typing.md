@@ -25,19 +25,37 @@ argument. `threads` is 4 when not given.
    is kept for typing when one mate shares at least 20 31-mers with a KIR allele
    (`KIR_RECRUIT_MIN`).
 4. **Copy number** (`copy_number`): for every gene 2 x median depth of its specific 31-mers / median
-   depth of the flank 31-mers, rounded. It is marked uncertain when the ratio is more than 0.3 from
-   a whole number. KIR2DL5A and KIR2DL5B count together as KIR2DL5. Without reads in the flanks
-   (median below 2) the run ends with KW-E018.
+   depth of the flank 31-mers. Then all genes together (`KIR_CN_JOINT`): the genes share many
+   31-mers, and every 31-mer that a fixed set of genes carries says how many copies these genes have
+   in sum; the ratios that fit all of them best are rounded. A copy number is marked uncertain when
+   the ratio is more than 0.3 from a whole number. KIR2DL5A and KIR2DL5B count together as
+   KIR2DL5. Without reads in the flanks (median below 2) the run ends with KW-E018.
 5. **Alleles** (`typing`): one representative per 3-digit group decides which groups are present;
-   then each kept pair is compared with every allele of the present genes (edit distance of both
-   mates, edits in exons count fully, edits in introns 0.03). A mixture model over all copies of
-   all genes, with a background of 1 edit for pairs from elsewhere, chooses as many alleles per gene as it has copies; it starts greedy, improves one
-   copy at a time and, for two copies of one gene, searches the best pair jointly.
-6. **Certainty**: alleles whose fit is less than 7 log-likelihood units worse, counted on exon
-   edits alone, are not ruled out (`KIR_MARGIN`, `KIR_CERT_EXON`); a second fit with intron weight
-   0.125 must reach the same allele, or its allele is not ruled out either (`KIR_INTRON_CHECK`). The certain name is the longest name prefix that the call and all alleles not
-   ruled out share: 7 digits, 5 digits (coding sequence), 3 digits (protein) or only the gene.
-7. **New coding sites** (`KIR_NOVEL`): all pairs are aligned once more to the called alleles
+   then each kept pair is compared with every allele of the present genes, those of IPD-KIR and the
+   gene copies of the [haplotype panel](database.md) (edit distance of both mates, edits in exons
+   count fully, edits in introns 0.1). A mixture model over all copies of all genes, with a
+   background of 1 edit for pairs from elsewhere, chooses as many alleles per gene as it has
+   copies; it starts greedy, improves one copy at a time and, for two copies of one gene, searches
+   the best pair jointly. How common a coding sequence is on the known haplotypes counts too
+   (`KIR_PRIOR`).
+6. **Mosaic model** (`KIR_MOSAIC`): the introns of a copy are often put together from several known
+   copies, which no single entry has. A copy is now a coding sequence plus a path through the introns
+   of all known copies of its gene; every change of the path costs 12 log-likelihood units. Other
+   coding sequences are tried for every copy, for every two copies of a gene, also with their halves
+   crossed over (`KIR_CROSSED`), and for two copies of genes that share reads (`KIR_CROSS`). The
+   alleles of the other genes count as well (`KIR_LINK`): the two haplotypes of the sample are read as
+   mosaics of the known ones, and an allele that sits next to the called neighbours there is more
+   likely.
+7. **Certainty**: coding sequences whose fit in the mosaic model is less than 14 log-likelihood
+   units worse are not ruled out (`KIR_MOSAIC_MARGIN`); within one coding sequence the margin is 7
+   (`KIR_MARGIN`). A rare allele is not certain either when a common one next to a new allele on the
+   other copy explains the reads as well (`KIR_MOVED`). Two copies with the same coding bases that are
+   only joined differently ask for 12 units more (`KIR_PHASE`), because few read pairs reach from one
+   difference to the next. An alternative that has a stretch of an exon without a single read is ruled
+   out whatever its fit (`KIR_SPECTRUM`, from about 15x). The certain name is the longest name prefix
+   that the call and all alleles not ruled out share: 7 digits, 5 digits (coding sequence), 3 digits
+   (protein) or only the gene.
+8. **New coding sites** (`KIR_NOVEL`): all pairs are aligned once more to the called alleles
    alone. Where at least a quarter of the reads of an allele (at least 4 of at least 8, each with
    at most 3 differences) carry another base at a coding position, the copy is a new allele near
    this name: certain at 3 digits when the amino acid stays the same, otherwise only as a gene.
@@ -46,12 +64,20 @@ argument. `threads` is 4 when not given.
    where the read differs from all of them at the same place; the site goes to the gene whose own
    reads carry it. The sites are listed per copy in `PREFIX.json` (`novel`), on the result page
    and in the log.
-8. **Reads for the called allele** (`KIR_NOVEL_SUPPORT`): a called allele is certain only as a
+9. **Reads for the called allele** (`KIR_NOVEL_SUPPORT`): a called allele is certain only as a
    gene when at two or more coding positions where it differs from every other called allele of
    its gene no read fits only it. An allele whose entry does not contain all exons is certain
    only as a gene as well (`KIR_PARTIAL_CERT`).
-9. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
+10. **Do the calls explain the reads?** (`KIR_SPECTRUM`): the 21-mers of the called coding sequences
+   of all genes are compared with those of the reads, without any alignment. A called sequence with a
+   stretch that no read has, or a change between two called 21-mers that several reads carry alike
+   (insertions and deletions too) and no called allele has, makes the copy certain only as a gene.
+   What was found is listed in `novel` and in the log.
+11. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
    ([output](../output.md)).
+
+A database built by version 1.0 has no haplotype panel and is typed as version 1.0 did; build it
+again to get the present method. `KIR_PANEL=0` does the same with a present database.
 
 ## Time and memory
 

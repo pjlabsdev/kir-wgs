@@ -1,0 +1,3 @@
+tool	samples	runs	failed	wall_s	cpu_s	maxrss_mb
+T1K	5	15	0	19.4	65.2	755
+kir-wgs	5	15	0	15.4	47.1	465

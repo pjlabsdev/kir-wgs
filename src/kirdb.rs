@@ -47,9 +47,84 @@ impl Allele {
     }
 }
 
+/// Entries that start inside the coding sequence (KIR2DL4*0010302 from base 29, KIR2DL1*01101 from
+/// base 11, KIR3DL3*0020201 without exon 1) get the missing start of the complete genomic allele of the
+/// gene with the nearest coding sequence: a genomic entry all that lies before its first base, an entry
+/// without introns the rest of its first exon (whole missing exons are added when it gets its introns).
+/// Without it exon 1 of such an entry was compared as if the bases did not exist, and a copy that
+/// differs there from the entry was called with certainty (KIR2DL1*01101 for NA19391).
+pub fn complete_starts(al: &mut [Allele]) -> usize {
+    let cds: Vec<Vec<u8>> = al.iter().map(|a| a.cds_seq()).collect();
+    let first = |a: &Allele| a.exons.iter().filter(|e| !e.pseudo).min_by_key(|e| e.st).map(|e| (e.num, e.st, e.en));
+    let whole: Vec<usize> = (0..al.len()).filter(|&i| al[i].genomic && cds[i].starts_with(b"ATG") && first(&al[i]).map_or(false, |e| e.0 == 1)).collect();
+    use rayon::prelude::*;
+    let new: Vec<Option<Allele>> = (0..al.len())
+        .into_par_iter()
+        .map(|i| {
+            let a = &al[i];
+            if cds[i].is_empty() || cds[i].starts_with(b"ATG") {
+                return None;
+            }
+            let f = first(a)?;
+            // (edits, reference, bases missing in the first exon)
+            let mut best: Option<(u32, usize, usize)> = None;
+            for &j in whole.iter().filter(|&&j| al[j].gene == a.gene) {
+                let Some(e) = al[j].exons.iter().find(|e| e.num == f.0) else { continue };
+                let Some(m) = (e.en - e.st).checked_sub(f.2 - f.1) else { continue };
+                let before: usize = al[j].cds.iter().filter(|c| c.1 <= e.st).map(|c| c.1 - c.0).sum();
+                if before + m >= cds[j].len() {
+                    continue;
+                }
+                let d = crate::db::band_ed(&cds[i], &cds[j][before + m..], 30).unwrap_or(u32::MAX);
+                if d < best.map_or(u32::MAX, |x| x.0) {
+                    best = Some((d, j, m));
+                }
+            }
+            let (_, j, m) = best?;
+            let r = &al[j];
+            let e = r.exons.iter().find(|e| e.num == f.0)?;
+            let mut b = a.clone();
+            // bases of the reference that go before the entry, and how far they reach into the entry
+            let (from, to) = if a.genomic { (0, (e.st + m).checked_sub(f.1)?) } else { (e.st, e.st + m) };
+            let add = to - from;
+            if add == 0 {
+                return None;
+            }
+            b.seq = [&r.seq[from..to], &a.seq[..]].concat();
+            for x in b.exons.iter_mut() {
+                x.st += add;
+                x.en += add;
+            }
+            for x in b.cds.iter_mut() {
+                *x = (x.0 + add, x.1 + add);
+            }
+            b.cds.sort();
+            let k = b.exons.iter().position(|x| x.num == f.0 && !x.pseudo)?;
+            b.exons[k].st -= m;
+            b.cds[0].0 -= m;
+            if a.genomic {
+                let lead: Vec<Exon> = r.exons.iter().filter(|x| x.en <= e.st).cloned().collect();
+                b.exons.splice(0..0, lead);
+                b.cds.splice(0..0, r.cds.iter().copied().filter(|c| c.1 <= e.st));
+            }
+            Some(b)
+        })
+        .collect();
+    let mut n = 0;
+    for (a, b) in al.iter_mut().zip(new) {
+        if let Some(b) = b {
+            *a = b;
+            n += 1;
+        }
+    }
+    n
+}
+
 /// field of a KIR allele name: 1 = protein (3 digits), 2 = coding (5), 3 = full (7 digits)
 pub fn field(name: &str, k: usize) -> String {
     let (g, d) = name.split_once('*').unwrap_or((name, ""));
+    // a panel entry carries "~number" behind the name (crate::panel)
+    let d = d.split('~').next().unwrap_or("");
     let n = match k {
         1 => 3,
         2 => 5,
@@ -201,4 +276,28 @@ pub fn read(path: &str) -> Result<Db, String> {
         out.push(a);
     }
     Ok(Db { release, alleles: out })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// an entry that starts in its first exon gets what comes before from the nearest whole one
+    #[test]
+    fn late_start_is_completed() {
+        let ex = |num, st, en| Exon { num, st, en, pseudo: false };
+        let al = |name: &str, seq: &[u8], cds: Vec<(usize, usize)>, exons: Vec<Exon>, genomic| Allele { name: name.into(), gene: "KIR2DL4".into(), acc: String::new(), seq: seq.to_vec(), cds, exons, genomic, protein: String::new() };
+        let whole = al("KIR2DL4*001", b"TTATGCCAGTTTTAGACGGACTGA", vec![(2, 9), (15, 24)], vec![ex(1, 2, 9), ex(2, 15, 24)], true);
+        let far = al("KIR2DL4*002", b"TTATGTTAGTTTTAGCCGGCCTGA", vec![(2, 9), (15, 24)], vec![ex(1, 2, 9), ex(2, 15, 24)], true);
+        // starts at the fourth base of exon 1, and one that is coding only
+        let late = al("KIR2DL4*003", b"CCAGTTTTAGACGGACTGA", vec![(0, 4), (10, 19)], vec![ex(1, 0, 4), ex(2, 10, 19)], true);
+        let cds = al("KIR2DL4*004", b"CCAGACGGACTGA", vec![(0, 4), (4, 13)], vec![ex(1, 0, 4), ex(2, 4, 13)], false);
+        let mut v = vec![whole.clone(), far, late, cds];
+        assert_eq!(complete_starts(&mut v), 2);
+        assert_eq!(v[2].seq, whole.seq);
+        for a in &v[2..] {
+            assert_eq!(a.cds_seq(), whole.cds_seq(), "{}", a.name);
+            assert_eq!(a.exons[0].en - a.exons[0].st, 7);
+        }
+    }
 }

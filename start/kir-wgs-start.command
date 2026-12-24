@@ -11,7 +11,7 @@ case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
 esac
 
 # IPD-KIR release (branch name in github.com/ANHIG/IPDKIR); KIR_WGS_RELEASE selects another one
-BASE_REL="2150"
+BASE_REL="2160"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 # language: KIR_WGS_LANG=de|en wins, otherwise German on a German system, otherwise English
@@ -258,7 +258,7 @@ check_update() {
 check_update "$@"
 
 # ── database: KIR_WGS_DB, else ref/kirdb in the folder of this file (built there on the first start) ──
-# Another IPD-KIR release: KIR_WGS_RELEASE=2160 builds ref/kirdb_2160 beside it.
+# Another IPD-KIR release: KIR_WGS_RELEASE=2150 builds ref/kirdb_2150 beside it.
 REL="${KIR_WGS_RELEASE:-$BASE_REL}"
 case "$REL" in
   [0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]) ;;
@@ -267,6 +267,10 @@ esac
 if [ "$REL" = "$BASE_REL" ]; then DB="${KIR_WGS_DB:-$HERE/ref/kirdb}"; else DB="${KIR_WGS_DB:-$HERE/ref/kirdb_$REL}"; fi
 # a database the program cannot read (other schema) is built again
 if [ -f "$DB/kirdb.json.gz" ] && ! "$BIN" --check-db "$DB" >/dev/null 2>&1; then rm -f "$DB/kirdb.json.gz"; fi
+# so is one of version 1.0 (rev 0, no haplotype panel) in the folder of this file; it would be typed as 1.0 did
+if [ -z "${KIR_WGS_DB:-}" ] && [ -f "$DB/kirdb.json.gz" ]; then
+  case "$("$BIN" --check-db "$DB" 2>/dev/null)" in *" rev 0") rm -f "$DB/kirdb.json.gz" ;; esac
+fi
 if [ ! -f "$DB/kirdb.json.gz" ]; then
   printf '\n'
   row 2 "$(tr_ "Einmalige Einrichtung" "One-time setup")" "IPD-KIR $REL" "$ACC"

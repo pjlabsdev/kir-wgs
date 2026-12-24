@@ -154,9 +154,15 @@ pub fn eval(truth: &str, out: &str, list: &str, t1k: Option<&str>) {
             let calls = c.copies.get(g).cloned().unwrap_or_default();
             // copies: best assignment when the number agrees
             if ok && !calls.is_empty() {
-                let mut best: Option<((usize, usize), Vec<usize>)> = None;
+                // among assignments with the same number right, the one with the fewest wrong certain
+                // statements: of a known and a new copy with the same nearest name, the uncertain call
+                // is the new one (KIR2DS5 of HG01243)
+                let mut best: Option<((usize, usize, usize), Vec<usize>)> = None;
                 for p in perms(calls.len()) {
-                    let sc = p.iter().enumerate().fold((0, 0), |acc, (i, &j)| (acc.0 + tg[i].same5.contains(&f(&calls[j].0, 2)) as usize, acc.1 + tg[i].same3.contains(&f(&calls[j].0, 1)) as usize));
+                    let sc = p.iter().enumerate().fold((0, 0, 0), |acc, (i, &j)| {
+                        let (e5, e3, r) = (tg[i].same5.contains(&f(&calls[j].0, 2)), tg[i].same3.contains(&f(&calls[j].0, 1)), calls[j].2.as_str());
+                        (acc.0 + e5 as usize, acc.1 + e3 as usize, acc.2 + !((r != "gene" && !e3) || ((r == "5" || r == "7") && !e5)) as usize)
+                    });
                     if best.as_ref().map_or(true, |b| sc > b.0) {
                         best = Some((sc, p));
                     }
