@@ -64,9 +64,11 @@ All numbers come from `validation/results` and are explained in the tables below
 
 ## Validation
 
-Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC) and, for
-the unseen set, of the Human Genome Structural Variation Consortium (HGSVC3); reads: 30x Illumina
-genomes of the same samples from the 1000 Genomes Project. Numbers from `kir-wgs-validate eval`
+Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC),
+part of the check set from the Human Genome Structural Variation Consortium (HGSVC3), another part
+and the unseen set from PacBio HiFi genomes of 1000 Genomes samples (hifiasm assemblies); reads:
+30x Illumina genomes of the same samples from the 1000 Genomes Project. Numbers from
+`kir-wgs-validate eval`
 ([validation](validation/README.md), `validation/results/dev`, `validation/results/check` and
 `validation/results/unseen`). The development set set the parameters; the check set decided
 every change as well, so neither is unseen. A certain statement counts as wrong also when the
@@ -80,7 +82,7 @@ protein of the copy is not in IPD-KIR.
 | distinct 3-digit alleles found | 1250 / 1278 | 1171 / 1278 |
 | distinct 3-digit alleles wrong (extra) | 23 | 129 |
 
-| 145 check samples | kir-wgs | T1K 1.0.10 |
+| 264 check samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
 | copy number right | 2302 / 2320 genes | (not reported) |
 | alleles per copy right at 3 digits (known protein) | 2698 / 2725 | (not reported) |
@@ -89,12 +91,11 @@ protein of the copy is not in IPD-KIR.
 | distinct 3-digit alleles wrong (extra) | 35 | 196 |
 
 The unseen set took no part in development and was measured once with the frozen version
-(`validation/results/unseen`); nothing was changed afterwards. Release 1.0.0 had been measured on the
-same 57 samples before, so they are new for this version, but not for the program. Samples of the
-haplotype panel are measured without their own haplotypes, unseen samples also without those of
-their parents and children.
+(`validation/results/unseen`); nothing was changed afterwards. Samples that an earlier version was
+measured on are part of the check set now. Samples of the haplotype panel are measured without their
+own haplotypes, and samples with a parent or child in the panel also without those.
 
-| 57 unseen samples | kir-wgs | T1K 1.0.10 |
+| 61 unseen samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
 | copy number right | 911 / 912 genes | (not reported) |
 | alleles per copy right at 3 digits (known protein) | 1047 / 1067 | (not reported) |
