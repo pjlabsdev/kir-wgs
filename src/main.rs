@@ -257,7 +257,12 @@ fn run(a: &[String], trace: Vec<String>) {
             c.novel.push(text);
         }
     }
-    for x in &swaps {
+    // copies that are a new sequence by their reads
+    let new: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty()).collect();
+    // and those of which only the gene is certain
+    let open: Vec<bool> = ty.copies.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE || kirwgs::output::certain(&c.allele, &c.close).1 == "gene").collect();
+    let mut told = std::collections::HashSet::new();
+    for x in swaps.iter().filter(|x| x.counts(x.copies.map(|c| new[c]), x.copies.map(|c| open[c]))) {
         for &i in &x.copies {
             let c = &mut ty.copies[i];
             // the first three digits stay when the exchanged copies still have them
@@ -266,7 +271,9 @@ fn run(a: &[String], trace: Vec<String>) {
             if !(keep && c.cap.is_some()) {
                 c.cap = if keep { kirwgs::novel::CAP_PROTEIN } else { kirwgs::novel::CAP_GENE };
             }
-            runlog::decision("typing", &c.group, &format!("{} may be another sequence", c.allele), &x.what, json!({"log_likelihood": (x.score * 10.0).round() / 10.0}));
+            if told.insert(i) {
+                runlog::decision("typing", &c.group, &format!("{} may be another sequence", c.allele), &x.what, json!({"log_likelihood": (x.score * 10.0).round() / 10.0}));
+            }
         }
     }
     // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:

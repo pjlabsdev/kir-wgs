@@ -82,7 +82,9 @@ argument. `threads` is 4 when not given.
 11. **A common and a new sequence** (`KIR_SWAP`): two copies of a gene are compared with the same two
    copies after an exchange of neighbouring differences. When the result is a known and a new coding
    sequence, and explains the reads about as well with the frequencies counted in (a new one as 1 in
-   10,000), the called pair is not certain.
+   10,000), the called pair is not certain. When one of the two copies is a new sequence by its reads,
+   or certain only as a gene, a new sequence is no longer rare in this comparison, and the name of the
+   other copy is asked more strictly (`KIR_SWAP_NEW`).
 12. **Do the calls explain the reads?** (`KIR_SPECTRUM`): the 21-mers of the called coding sequences
    of all genes are compared with those of the reads, without any alignment. A called sequence with a
    stretch that no read has, or a change between two called 21-mers that several reads carry alike

@@ -28,6 +28,13 @@ const FIRST_SHORT: f64 = 4.0;
 const FIRST_LONG: f64 = -1.6;
 /// score of an exchange from which on the called pair is not certain
 const SWAP: f64 = -1.0;
+/// the same when the reads show that one of the two copies is a new sequence: only the name of the
+/// other one is asked
+const BESIDE: f64 = -3.0;
+/// and when one of them is certain only as a gene: of 87 such copies of the known samples 27 were new.
+/// The exchange then has to be at least as likely as the call (HG01526, HG00260: a common KIR3DP1
+/// next to a new one, called as another common one)
+const BESIDE_OPEN: f64 = 0.0;
 
 pub struct Change {
     /// the changed exon with FAR bases on each side
@@ -95,15 +102,20 @@ pub fn check(db: &Db, pairs: &[Pair], ty: &crate::typing::Typing, depth: f64, lo
             let n: Vec<String> = d.copies.iter().map(|&c| format!("{}={}={}", c, ty.copies[c].allele, ty.copies[c].cap.unwrap_or("-"))).collect();
             eprintln!("CV\t{}\t{:.1}\t{:.1}\t{}\t{}\t[{:.1}] {}\t{}", n.join(","), d.gain, d.link, if d.silent { "silent" } else { "protein" }, d.exon, d.first, d.what, String::from_utf8_lossy(&d.seq));
         }
+        for x in s.iter().filter(|x| x.beside[0].max(x.beside[1]) > -12.0) {
+            eprintln!("SB\t{}={}\t{}={}\t{:.1}\t{:.1}\t{:.1}\t{}", x.copies[0], ty.copies[x.copies[0]].allele, x.copies[1], ty.copies[x.copies[1]].allele, x.score, x.beside[0], x.beside[1], x.names.join(","));
+        }
         for x in s.iter().filter(|x| x.score > -5.0) {
             eprintln!("SW\t{}={}\t{}={}\t{:.1}\t{}", x.copies[0], ty.copies[x.copies[0]].allele, x.copies[1], ty.copies[x.copies[1]].allele, x.score, x.what);
         }
     }
     c.retain(|d| on("KIR_CONVERT") && d.gain > GAIN && d.first > if d.exon == 1 { FIRST_SHORT } else { FIRST_LONG });
-    s.retain(|x| on("KIR_SWAP") && x.score > SWAP);
-    // the best exchange of two copies is enough
+    if !on("KIR_SWAP_NEW") {
+        s.iter_mut().for_each(|x| x.beside = [f64::MIN; 2]);
+    }
+    // the best exchange of two copies is enough, but any may take the name from a copy beside a new one
     let mut seen = AHashSet::new();
-    s.retain(|x| seen.insert(x.copies));
+    s.retain(|x| on("KIR_SWAP") && (x.score > SWAP && seen.insert(x.copies) || x.beside[0].max(x.beside[1]) > BESIDE));
     (c, s)
 }
 
@@ -326,9 +338,20 @@ pub struct Swap {
     pub copies: [usize; 2],
     /// log-likelihood of the exchanged copies minus that of the called ones, with the frequencies
     pub score: f64,
+    /// the same if the first (the second) called copy is a new sequence anyway: its name and the rarity
+    /// of new sequences then count no more
+    pub beside: [f64; 2],
     /// known names of the exchanged coding sequences
     pub names: Vec<String>,
     pub what: String,
+}
+
+impl Swap {
+    /// does it count, given which copies are new sequences by their reads and which are certain only as
+    /// a gene
+    pub fn counts(&self, new: [bool; 2], open: [bool; 2]) -> bool {
+        self.score > SWAP || new[0] != new[1] && self.beside[new[1] as usize] > BESIDE || open[0] != open[1] && self.beside[open[1] as usize] > BESIDE_OPEN
+    }
 }
 
 /// The joint search over two copies knows only sequences of the database, so it cannot see that a
@@ -428,7 +451,8 @@ fn swaps(db: &Db, copies: &[Copy], body: &[(Vec<u8>, Vec<(u32, usize, usize)>)],
                     ((e - r[i] - r[j] + x + y).max(floor) / e).ln()
                 }).sum();
                 let score = gain + (share(&w.2) * share(&w.3) / known_share(&now.0) / known_share(&now.1)).ln();
-                res.push(Swap { copies: [i, j], score, what: format!("{} and a new sequence explain the reads as well as {} and {}", known.first().map_or("another", |x| x.as_str()), copies[i].allele, copies[j].allele), names: known });
+                let beside = [&now.0, &now.1].map(|c| score + (known_share(c) / NEW).ln());
+                res.push(Swap { copies: [i, j], score, beside, what: format!("{} and a new sequence explain the reads as well as {} and {}", known.first().map_or("another", |x| x.as_str()), copies[i].allele, copies[j].allele), names: known });
             }
         }
     }
@@ -467,6 +491,17 @@ mod tests {
     fn typing(v: &[&str]) -> crate::typing::Typing {
         let copy = |n: &&str| Copy { group: n.split('*').next().unwrap().into(), allele: n.to_string(), equal: vec![], close: vec![], novel: vec![], cap: None };
         crate::typing::Typing { copies: v.iter().map(copy).collect(), pairs_used: 0, paths: vec![vec![]; v.len()] }
+    }
+
+    /// an exchange that is too rare for two known copies counts beside a new one
+    #[test]
+    fn exchange_beside_a_new_copy() {
+        let x = Swap { copies: [0, 1], score: -3.1, beside: [-0.7, 0.4], names: vec![], what: String::new() };
+        let no = [false, false];
+        assert!(!x.counts(no, no) && !x.counts([true, true], [true, true]));
+        assert!(x.counts([true, false], no) && x.counts([false, true], no));
+        assert!(!x.counts(no, [true, false]) && x.counts(no, [false, true]));
+        assert!(Swap { score: -0.5, ..x }.counts(no, no));
     }
 
     #[test]

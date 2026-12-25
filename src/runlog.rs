@@ -228,6 +228,7 @@ pub const KNOBS: &[(&str, &str)] = &[
     ("KIR_SPECTRUM", "on (0: 21-mers of the reads not compared with the call)"),
     ("KIR_SPECTRUM_PLACES", "on (0: reads of one DNA fragment count each)"),
     ("KIR_CONVERT", "on (0: no check for pieces of another called gene)"),
+    ("KIR_SWAP_NEW", "on (0: a copy beside a new sequence is judged like any other)"),
     ("KIR_SWAP", "on (0: no check for a common and a new sequence in place of two copies)"),
     ("KIR_CONVERT_DEBUG", "none (debugging)"),
     ("KIR_ENDS", "on (0: entries that stop early are not completed; read by build-db)"),
