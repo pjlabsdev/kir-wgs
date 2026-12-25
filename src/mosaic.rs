@@ -354,6 +354,8 @@ pub struct Model<'a> {
     /// known haplotypes, for what the genes say about each other
     pub known: Option<crate::linkage::Known>,
     pub linked: Vec<Option<crate::linkage::Prior>>,
+    /// after `fit`: the intron factor of every pair of a group on the path of every copy
+    pub paths: Vec<Vec<Vec<f64>>>,
 }
 
 /// how much rarer (log) the same bases in another phase may be to ask for the wider margin: 10 times
@@ -932,6 +934,7 @@ impl<'a> Model<'a> {
         if self.debug {
             self.explain(&s, &used);
         }
+        self.paths = s.haps.iter().map(|v| v.iter().map(|h| h.q.clone()).collect()).collect();
         // the entry of the class that fits best as a whole stands for the copy
         let entry = (0..start.len())
             .map(|g| {
@@ -1078,7 +1081,7 @@ mod tests {
         // pairs around the middle of A and B span it
         let intron: Vec<Vec<f64>> = ends.iter().map(|e| (0..n).map(|k| { let from = k % 2; if (60..140).contains(&k) { if (90..110).contains(&k) { if *e == (from, from) { 1.0 } else { (-5.0f64).exp() } } else if (if k < 100 { e.0 } else { e.1 }) == from { 1.0 } else { (-1.0f64).exp() } } else { 1.0 } }).collect()).collect();
         let g = Group { db: &d, cand: &cand, pairs: &pairs, exon, intron, place: (0..n).map(|k| k as f64).collect(), len: vec![1; 4], prior: vec![0.0; 4], switch: 12.0 };
-        let mut m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 0.0, absent: vec![], debug: false, known: None, linked: vec![None] };
+        let mut m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 0.0, absent: vec![], debug: false, known: None, linked: vec![None], paths: vec![] };
         let (now, _) = m.fit(n, &[vec![2, 3]]);
         let mut now = now[0].clone();
         now.sort_unstable();
@@ -1094,7 +1097,7 @@ mod tests {
             a.exons = vec![(1, 0, 9)];
         }
         let g = Group { db: &d, cand: &[0, 1, 2, 3, 4], pairs: &[0], exon: vec![vec![1.0]; 5], intron: vec![vec![1.0]; 5], place: vec![0.0], len: vec![9; 5], prior: vec![0.0; 5], switch: 12.0 };
-        let m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 12.0, absent: vec![], debug: false, known: None, linked: vec![None] };
+        let m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 12.0, absent: vec![], debug: false, known: None, linked: vec![None], paths: vec![] };
         assert!(m.phased(0, &[0, 1], &[2, 3]) && m.phased(0, &[0, 1], &[3, 2]));
         assert!(!m.phased(0, &[0, 1], &[2, 4]) && !m.phased(0, &[0, 0], &[0, 1]) && !m.phased(0, &[0], &[1]));
     }

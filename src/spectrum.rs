@@ -10,6 +10,8 @@
 //!   KIR2DL3). It belongs to one of the copies that have both 21-mers; when none of them is already
 //!   known to be new, none of their names is certain beyond the gene.
 //!
+//! A change that crate::convert already gave to a copy is not looked for again.
+//!
 //! KIR_SPECTRUM=0 switches the check off.
 use crate::db::Db;
 use crate::reads::Pair;
@@ -38,7 +40,7 @@ fn mers(s: &[u8], f: impl FnMut(usize, u64)) {
     words::<K>(s, f)
 }
 
-fn words<const K: usize>(s: &[u8], mut f: impl FnMut(usize, u64)) {
+pub fn words<const K: usize>(s: &[u8], mut f: impl FnMut(usize, u64)) {
     let mask: u64 = (1 << (2 * K)) - 1;
     let (mut v, mut l) = (0u64, 0);
     for (i, &c) in s.iter().enumerate() {
@@ -82,7 +84,7 @@ fn gap(s: &[u8], few: impl Fn(u64) -> bool) -> (usize, usize, usize) {
     worst
 }
 
-fn revcomp(s: &[u8]) -> Vec<u8> {
+pub fn revcomp(s: &[u8]) -> Vec<u8> {
     s.iter().rev().map(|c| match c { b'A' => b'T', b'C' => b'G', b'G' => b'C', b'T' => b'A', _ => b'N' }).collect()
 }
 
@@ -129,9 +131,9 @@ pub fn absent(db: &Db, pairs: &[Pair], depth: f64) -> Vec<bool> {
 }
 
 /// for every copy what the reads say against its coding sequence. `depth`: 31-mer depth of two copies
-/// (the flanks), `new`: copies with a new site from
+/// (the flanks), `found`: changed exons that crate::convert already gave to a copy, `new`: copies with a new site from
 /// crate::novel (the change is then most likely that site)
-pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool], log: &dyn Fn(String)) -> Vec<Vec<String>> {
+pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool], found: &[&[u8]], log: &dyn Fn(String)) -> Vec<Vec<String>> {
     let mut out = vec![vec![]; copies.len()];
     if copies.is_empty() || std::env::var("KIR_SPECTRUM").map_or(db.rev == 0, |v| v == "0") {
         return out;
@@ -163,6 +165,9 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
             ends.insert((ci as u32, x.1 as u32), x.2);
         }
     }
+    for s in found {
+        mers(s, |_, k| *have.entry(k).or_default() += 1);
+    }
     // what the called genes have beside their coding sequence and a called entry may lack: exon 3 of the
     // genes with two domains, which is not translated, and what lies before the first exon and behind
     // the last (HG02145: the reads of KIR2DS3 behind its short exon 9 look like a new exon 9 of KIR2DL1)
@@ -179,16 +184,20 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
             add(to.saturating_sub(K - 1), s.len());
         }
     }
+    // copies of one DNA fragment made in the library carry the same error: reads count once per place of
+    // the change in the read and strand (HG002: 4 reads of 3 fragments, an error behind five G;
+    // KIR_SPECTRUM_PLACES=0: every read counts)
+    let places = std::env::var("KIR_SPECTRUM_PLACES").map_or(true, |v| v != "0");
     // reads per called 21-mer of an exon; changes between two called 21-mers of an exon
     type Change = (u64, u64, Vec<u8>);
-    let (seen, change): (AHashMap<u64, u32>, _) = pairs
+    let (seen, change): (AHashMap<u64, u32>, AHashMap<Change, Vec<(u32, bool)>>) = pairs
         .par_chunks(1024)
         .map(|ch| {
             let mut seen: AHashMap<u64, u32> = AHashMap::new();
-            let mut change: AHashMap<Change, u32> = AHashMap::new();
+            let mut change: AHashMap<Change, Vec<(u32, bool)>> = AHashMap::new();
             for p in ch {
                 for m in &p.seq {
-                    for s in [m.clone(), revcomp(m)] {
+                    for (rc, s) in [(false, m.clone()), (true, revcomp(m))] {
                         let mut last: Option<(usize, u64)> = None;
                         let mut gap = false;
                         both(&s, |_, _, k| if long.contains_key(&k) { *seen.entry(k).or_default() += 1 });
@@ -196,7 +205,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
                             let known = have.contains_key(&k) || dark.contains(&k);
                             if place.contains_key(&k) {
                                 if let (true, Some((j, l))) = (gap, last) {
-                                    *change.entry((l, k, s[j..i + K].to_vec())).or_default() += 1;
+                                    change.entry((l, k, s[j..i + K].to_vec())).or_default().push((j as u32, rc));
                                 }
                                 last = Some((i, k));
                                 gap = false;
@@ -216,7 +225,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
                 *a.0.entry(k).or_default() += v;
             }
             for (k, v) in b.1 {
-                *a.1.entry(k).or_default() += v;
+                a.1.entry(k).or_default().extend(v);
             }
             a
         });
@@ -243,7 +252,13 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
             out[ci].push("another copy of the gene has a sequence without reads".to_string());
         }
     }
-    let mut change: Vec<(Change, u32)> = change.into_iter().filter(|x| x.1 as usize >= MIN && x.1 as f64 >= SHARE * one).collect();
+    let mut change: Vec<(Change, u32)> = change.into_iter().map(|(c, mut v)| {
+        if places {
+            v.sort_unstable();
+            v.dedup();
+        }
+        (c, v.len() as u32)
+    }).filter(|x| x.1 as usize >= MIN && x.1 as f64 >= SHARE * one).collect();
     change.sort();
     for ((l, r, s), n) in change {
         // copies with both 21-mers in one exon
@@ -275,7 +290,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
             continue;
         }
         let known = who.iter().any(|w| new[w.0 as usize] || missing[w.0 as usize]);
-        log(format!("change in {n} reads: {}{}", who.iter().map(|w| format!("{} {}", copies[w.0 as usize].allele, w.1)).collect::<Vec<_>>().join(", "), if known { " (a copy with a new coding sequence among them)" } else { "" }));
+        log(format!("change in {n} reads ({}): {}{}", String::from_utf8_lossy(&s), who.iter().map(|w| format!("{} {}", copies[w.0 as usize].allele, w.1)).collect::<Vec<_>>().join(", "), if known { " (a copy with a new coding sequence among them)" } else { "" }));
         if known {
             continue;
         }
@@ -292,7 +307,7 @@ pub fn check(db: &Db, pairs: &[Pair], copies: &[Copy], depth: f64, new: &[bool],
 }
 
 /// exon 3 is no part of the coding sequence of the genes with two domains
-fn pseudo(gene: &str) -> bool {
+pub fn pseudo(gene: &str) -> bool {
     gene.starts_with("KIR2D") && gene != "KIR2DL4" && gene != "KIR2DL5A" && gene != "KIR2DL5B"
 }
 
@@ -351,7 +366,7 @@ mod tests {
     #[test]
     fn call_that_does_not_explain_the_reads() {
         let (db, a, b) = base();
-        let run = |r: &[Pair], c: &str| check(&db, r, &[copy(c)], 30.0, &[false], &|_| {}).remove(0);
+        let run = |r: &[Pair], c: &str| check(&db, r, &[copy(c)], 30.0, &[false], &[], &|_| {}).remove(0);
         assert!(run(&reads(&a), "KIR3DL1*001").is_empty());
         assert!(run(&reads(&a), "KIR3DL1*002").iter().any(|x| x.starts_with("exon 1: no reads for bases")));
         // both alleles in the reads, one called

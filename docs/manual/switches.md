@@ -55,6 +55,9 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_PHASE` | 12 | added to the margin when two copies of a gene and an alternative pair have the same coding bases, only joined differently; `0`: the usual margin |
 | `KIR_BODY_LENGTH=0` | on | the mosaic model weights a read pair by the whole length of the entry that stands for a coding sequence, flanks included, instead of the length from the first to the last exon of the entries with the same exons |
 | `KIR_SPECTRUM=0` | on | no check whether the called coding sequences together explain the 21-mers of the reads, and alternatives without a single read stay possible |
+| `KIR_SPECTRUM_PLACES=0` | on | in that check every read counts, also several reads of one DNA fragment (same place, same strand) |
+| `KIR_CONVERT=0` | on | no check whether a called copy holds a piece of another called gene in one exon |
+| `KIR_SWAP=0` | on | no check whether a known and a new coding sequence explain the reads as well as two called copies |
 | `KIR_STARTS=0` | on | read by `build-db`: entries that start late keep their missing first bases, as version 1.0 |
 | `KIR_FILL_INTRONS=0` | on | read by `build-db`: no completed second sequence for entries that lack introns (the earlier database, byte for byte) |
 
@@ -68,4 +71,4 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_WGS_LANG` | first language of the result page, `de` or `en` |
 | `KIR_WGS_COMMIT` | set at build time: the commit shown in the log and on the page |
 | `KIR_TEST_IO_FAULT` | test only: the first read pass fails once after this many records |
-| `KIR_DEBUG`, `KIR_FORCE`, `KIR_FORCE_PAIRS`, `KIR_DUMP`, `KIR_DUMP_AL`, `KIR_MOSAIC_DEBUG` | development only: details of the mixture model on stderr |
+| `KIR_DEBUG`, `KIR_FORCE`, `KIR_FORCE_PAIRS`, `KIR_DUMP`, `KIR_DUMP_AL`, `KIR_MOSAIC_DEBUG`, `KIR_CONVERT_DEBUG` | development only: details of the mixture model on stderr |

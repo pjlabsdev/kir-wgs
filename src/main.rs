@@ -228,7 +228,11 @@ fn run(a: &[String], trace: Vec<String>) {
     }
     // do the called sequences together explain the reads? (crate::spectrum)
     let new: Vec<bool> = ty.copies.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE).collect();
-    let sp = kirwgs::spectrum::check(&db, &inp.pairs, &ty.copies, fm as f64, &new, &|m| log(&m));
+    // a copy with a piece of another gene, which the check for new sites takes for that gene's reads
+    // (crate::convert)
+    let (changes, swaps) = kirwgs::convert::check(&db, &inp.pairs, &ty, fm as f64, &|m| log(&m));
+    let around: Vec<&[u8]> = changes.iter().map(|d| d.around.as_slice()).collect();
+    let sp = kirwgs::spectrum::check(&db, &inp.pairs, &ty.copies, fm as f64, &new, &around, &|m| log(&m));
     // two copies of a gene with new sites, one of them with another protein: which copy a site is on is
     // then open (HG00140: KIR3DL3*014 and *001 called, truth *01307 and a new one)
     let open: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty() && ty.copies.iter().zip(&new).any(|(o, &n)| n && o.group == c.group)).collect();
@@ -240,6 +244,29 @@ fn run(a: &[String], trace: Vec<String>) {
             c.cap = kirwgs::novel::CAP_GENE;
             runlog::decision("typing", &c.group, &format!("{} does not explain all reads", c.allele), "the reads carry a coding sequence that no called copy has: only the gene is certain", json!({"sites": v}));
             c.novel.extend(v);
+        }
+    }
+    for d in &changes {
+        for &i in &d.copies {
+            let c = &mut ty.copies[i];
+            let text = format!("{}{}{}", d.what, if d.silent { ", same amino acids" } else { "" }, if d.copies.len() > 1 { format!(", on one of {} copies", d.copies.len()) } else { String::new() });
+            if !(d.silent && c.cap.is_some()) {
+                c.cap = if d.silent { kirwgs::novel::CAP_PROTEIN } else { kirwgs::novel::CAP_GENE };
+            }
+            runlog::decision("typing", &c.group, &format!("{} holds a piece of another gene", c.allele), if d.silent { "the reads fit better with it, the amino acids stay: certain at most at 3 digits" } else { "the reads fit better with it: only the gene is certain" }, json!({"site": text, "log_likelihood": (d.gain * 10.0).round() / 10.0}));
+            c.novel.push(text);
+        }
+    }
+    for x in &swaps {
+        for &i in &x.copies {
+            let c = &mut ty.copies[i];
+            // the first three digits stay when the exchanged copies still have them
+            let three = |s: &str| s.split('*').nth(1).map(|d| d.chars().take(3).collect::<String>());
+            let keep = x.names.iter().any(|n| three(n) == three(&c.allele));
+            if !(keep && c.cap.is_some()) {
+                c.cap = if keep { kirwgs::novel::CAP_PROTEIN } else { kirwgs::novel::CAP_GENE };
+            }
+            runlog::decision("typing", &c.group, &format!("{} may be another sequence", c.allele), &x.what, json!({"log_likelihood": (x.score * 10.0).round() / 10.0}));
         }
     }
     // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:

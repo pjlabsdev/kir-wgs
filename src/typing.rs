@@ -55,6 +55,8 @@ pub struct Copy {
 pub struct Typing {
     pub copies: Vec<Copy>,
     pub pairs_used: usize,
+    /// per copy: pairs of its gene and their factor from the introns (crate::mosaic)
+    pub paths: Vec<Vec<(usize, f64)>>,
 }
 
 const UNAL: u16 = 999;
@@ -118,13 +120,18 @@ fn intron_weight(db: &Db) -> f32 {
     choice("KIR_INTRON_W", db, 0.03, 0.1) as f32
 }
 
+/// cost of an exon edit and weight of an intron edit
+pub fn weights(db: &Db) -> (f64, f64) {
+    (choice("KIR_LAMBDA", db, LAMBDA, 10.0), intron_weight(db) as f64)
+}
+
 /// costs of a pair on every allele, from the raw rows (v / 999 mates without alignment): whole
 /// sequence and exons only. A mate without alignment costs 4 in the whole sequence (a mate beyond the
 /// gene body of every allele costs the same everywhere); u16::MAX where neither mate aligns. In the
 /// exon-only view it lies outside the exons and costs nothing, unless (`lost`) it does align to exons
 /// of other alleles and does not align to the whole sequence of this one: then it is this allele's
 /// exons that do not fit (the 22-base deletion of KIR2DS4*003, exons missing from a KIR3DP1 allele)
-fn costs(f: &[u16], x: &[u16], lost: bool) -> (Vec<u16>, Vec<u16>) {
+pub fn costs(f: &[u16], x: &[u16], lost: bool) -> (Vec<u16>, Vec<u16>) {
     let full = f.iter().map(|&v| if v / UNAL >= 2 { u16::MAX } else { v % UNAL + 4 * (v / UNAL) }).collect();
     let out = x.iter().map(|&v| v / UNAL).min().unwrap_or(0);
     let exon = x.iter().zip(f).map(|(&v, &w)| (if v / UNAL >= 2 { 0 } else { v % UNAL }) + if lost { 4 * (v / UNAL - out).min(w / UNAL) } else { 0 }).collect();
@@ -133,7 +140,7 @@ fn costs(f: &[u16], x: &[u16], lost: bool) -> (Vec<u16>, Vec<u16>) {
 
 /// pairs x sequences: summed mate edits, plus 999 for a mate without alignment; empty row when no mate
 /// aligns anywhere. Identical sequences are aligned once.
-fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>], exon_view: bool, pieces: bool) -> Vec<Vec<u16>> {
+pub fn rows_of(mates: &[[&[u8]; 2]], seqs: &[Vec<u8>], exon_view: bool, pieces: bool) -> Vec<Vec<u16>> {
     let mut uniq: Vec<&[u8]> = vec![];
     let mut at: ahash::AHashMap<&[u8], usize> = ahash::AHashMap::new();
     let map: Vec<usize> = seqs
@@ -516,6 +523,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
         }
     }
     let mut open: Vec<Vec<String>> = vec![vec![]; slots.len()];
+    let mut paths: Vec<Vec<(usize, f64)>> = vec![vec![]; slots.len()];
     if mosaic > 0.0 {
         let names = &groups;
         let absent = crate::spectrum::absent(db, pairs, depth);
@@ -572,7 +580,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
                 }))
             })
             .collect();
-        let mut m = crate::mosaic::Model { groups, floor, margin: mmargin, cross: std::env::var("KIR_CROSS").map_or(true, |v| v != "0"), fresh: std::env::var("KIR_CROSSED").map_or(true, |v| v != "0"), moved: std::env::var("KIR_MOVED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0), phase: std::env::var("KIR_PHASE").ok().and_then(|v| v.parse().ok()).unwrap_or(12.0), absent: cand.iter().map(|v| v.iter().map(|&a| absent[a]).collect()).collect(), debug: std::env::var("KIR_MOSAIC_DEBUG").is_ok(), known: None, linked: (0..ng).map(|_| None).collect() };
+        let mut m = crate::mosaic::Model { groups, floor, margin: mmargin, cross: std::env::var("KIR_CROSS").map_or(true, |v| v != "0"), fresh: std::env::var("KIR_CROSSED").map_or(true, |v| v != "0"), moved: std::env::var("KIR_MOVED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0), phase: std::env::var("KIR_PHASE").ok().and_then(|v| v.parse().ok()).unwrap_or(12.0), absent: cand.iter().map(|v| v.iter().map(|&a| absent[a]).collect()).collect(), debug: std::env::var("KIR_MOSAIC_DEBUG").is_ok(), known: None, linked: (0..ng).map(|_| None).collect(), paths: vec![] };
         if std::env::var("KIR_LINK").map_or(true, |v| v != "0") {
             m.know(db, names);
         }
@@ -586,6 +594,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
             }
             let (j, i) = (now[g][nth[g]], nth[g]);
             nth[g] += 1;
+            paths[s] = members[g].iter().copied().zip(m.paths[g][i].iter().copied()).collect();
             open[s] = not_out[g][i].iter().map(|&j| db.alleles[cand[g][j]].name.clone()).collect();
             for (k, &r) in members[g].iter().enumerate() {
                 e[r] += w(g, k, j) - w(g, k, old);
@@ -746,7 +755,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
     for c in &mut copies {
         c.close.sort();
     }
-    Typing { copies, pairs_used: used }
+    Typing { copies, pairs_used: used, paths }
     };
     let mut ty = fit(iw0);
     log(format!("first fit in {:.1} s", t.elapsed().as_secs_f64()));
