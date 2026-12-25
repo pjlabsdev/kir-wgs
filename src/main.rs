@@ -257,10 +257,25 @@ fn run(a: &[String], trace: Vec<String>) {
             c.novel.push(text);
         }
     }
+    // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:
+    // the reads can fit it, but the name cannot be certain. In the evaluation such a call never
+    // equals the coding sequence of an assembled copy: 78 development samples 42 certain calls of
+    // such entries, 30 check samples 8, 115 further samples 37 (KIR_PARTIAL_CERT=1: as before)
+    if std::env::var("KIR_PARTIAL_CERT").map_or(true, |v| v != "1") {
+        for c in ty.copies.iter_mut() {
+            if db.alleles.iter().any(|a| a.name == c.allele && a.partial) {
+                c.cap = kirwgs::novel::CAP_GENE;
+                runlog::decision("typing", &c.group, &format!("{} is an entry without all exons", c.allele), "its protein is not fully known: only the gene is certain", json!({}));
+            }
+        }
+    }
     // copies that are a new sequence by their reads
     let new: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty()).collect();
-    // and those of which only the gene is certain
-    let open: Vec<bool> = ty.copies.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE || kirwgs::output::certain(&c.allele, &c.close).1 == "gene").collect();
+    // and those of which only the gene is certain, also because the call is a sequence of the panel
+    // that is not in IPD-KIR
+    let mut named = ty.copies.clone();
+    kirwgs::panel::names(&db, &mut named);
+    let open: Vec<bool> = named.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE || kirwgs::output::certain(&c.allele, &c.close).1 == "gene").collect();
     let mut told = std::collections::HashSet::new();
     for x in swaps.iter().filter(|x| x.counts(x.copies.map(|c| new[c]), x.copies.map(|c| open[c]))) {
         for &i in &x.copies {
@@ -273,18 +288,6 @@ fn run(a: &[String], trace: Vec<String>) {
             }
             if told.insert(i) {
                 runlog::decision("typing", &c.group, &format!("{} may be another sequence", c.allele), &x.what, json!({"log_likelihood": (x.score * 10.0).round() / 10.0}));
-            }
-        }
-    }
-    // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:
-    // the reads can fit it, but the name cannot be certain. In the evaluation such a call never
-    // equals the coding sequence of an assembled copy: 78 development samples 42 certain calls of
-    // such entries, 30 check samples 8, 115 further samples 37 (KIR_PARTIAL_CERT=1: as before)
-    if std::env::var("KIR_PARTIAL_CERT").map_or(true, |v| v != "1") {
-        for c in ty.copies.iter_mut() {
-            if db.alleles.iter().any(|a| a.name == c.allele && a.partial) {
-                c.cap = kirwgs::novel::CAP_GENE;
-                runlog::decision("typing", &c.group, &format!("{} is an entry without all exons", c.allele), "its protein is not fully known: only the gene is certain", json!({}));
             }
         }
     }
