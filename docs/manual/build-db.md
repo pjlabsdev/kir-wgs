@@ -12,7 +12,9 @@ What build-db does:
 1. Reads every allele with its exons and coding sequence (2.16.0: 2352 entries, 2333 with a coding
    sequence, 17 genes).
 2. Entries that start late (in exon 1, or only in exon 2) get their missing first bases from the
-   complete allele with the nearest coding sequence (`KIR_STARTS`).
+   complete allele with the nearest coding sequence (`KIR_STARTS`). Entries that stop before the
+   end of the coding sequence (KIR2DS3\*005 after 14 of the 42 bases of exon 9) get the rest of their
+   last exon in the same way (`KIR_ENDS`).
 3. Alleles known only as coding sequence get the introns of the genomic allele of the same gene
    with the nearest coding sequence; these exons are marked as filled.
 4. Collects the copy-number 31-mers per gene group: present in at least 90 % of the gene's genomic

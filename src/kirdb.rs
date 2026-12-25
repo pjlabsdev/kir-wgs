@@ -120,6 +120,48 @@ pub fn complete_starts(al: &mut [Allele]) -> usize {
     n
 }
 
+/// Entries without introns that stop before the end of the coding sequence (KIR2DS3*005 after 14 of the
+/// 42 bases of exon 9, KIR3DL1*018) get the missing end of their last exon from the complete genomic
+/// allele of the gene with the nearest coding sequence. Without it the entry was compared as if the
+/// bases were deleted: HG02727 has KIR2DS3*005 with the usual end of the gene.
+pub fn complete_ends(al: &mut [Allele]) -> usize {
+    let stop = |c: &[u8]| c.ends_with(b"TAA") || c.ends_with(b"TAG") || c.ends_with(b"TGA");
+    let cds: Vec<Vec<u8>> = al.iter().map(|a| a.cds_seq()).collect();
+    let whole: Vec<usize> = (0..al.len()).filter(|&i| al[i].genomic && cds[i].starts_with(b"ATG") && stop(&cds[i])).collect();
+    let mut n = 0;
+    for i in 0..al.len() {
+        // (a pseudogene has no end of its coding sequence to compare with)
+        if al[i].genomic || cds[i].is_empty() || stop(&cds[i]) || matches!(al[i].gene.as_str(), "KIR2DP1" | "KIR3DP1") {
+            continue;
+        }
+        let Some(k) = (0..al[i].exons.len()).max_by_key(|&k| al[i].exons[k].en) else { continue };
+        let last = al[i].exons[k].clone();
+        // (edits, reference, bases missing at the end)
+        let mut best: Option<(u32, usize, usize)> = None;
+        for &j in whole.iter().filter(|&&j| al[j].gene == al[i].gene) {
+            let Some(&(st, en)) = al[j].cds.last() else { continue };
+            if !al[j].exons.iter().any(|e| e.num == last.num && e.st == st) {
+                continue;
+            }
+            let Some(m) = (en - st).checked_sub(last.en - last.st).filter(|&m| m > 0) else { continue };
+            let d = crate::db::band_ed(&cds[i], &cds[j][..cds[j].len() - m], 60).unwrap_or(u32::MAX);
+            if d < best.map_or(u32::MAX, |x| x.0) {
+                best = Some((d, j, m));
+            }
+        }
+        let Some((_, j, m)) = best else { continue };
+        let en = al[j].cds.last().unwrap().1;
+        let add = al[j].seq[en - m..en].to_vec();
+        let a = &mut al[i];
+        a.seq.truncate(last.en);
+        a.seq.extend(add);
+        a.exons[k].en += m;
+        a.cds.last_mut().unwrap().1 = last.en + m;
+        n += 1;
+    }
+    n
+}
+
 /// field of a KIR allele name: 1 = protein (3 digits), 2 = coding (5), 3 = full (7 digits)
 pub fn field(name: &str, k: usize) -> String {
     let (g, d) = name.split_once('*').unwrap_or((name, ""));
@@ -281,6 +323,22 @@ pub fn read(path: &str) -> Result<Db, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// an entry that stops in its last exon gets the rest from the nearest whole one, a genomic entry stays
+    #[test]
+    fn early_end_is_completed() {
+        let ex = |num, st, en| Exon { num, st, en, pseudo: false };
+        let al = |name: &str, seq: &[u8], cds: Vec<(usize, usize)>, exons: Vec<Exon>, genomic| Allele { name: name.into(), gene: "KIR2DS3".into(), acc: String::new(), seq: seq.to_vec(), cds, exons, genomic, protein: String::new() };
+        let whole = al("KIR2DS3*001", b"TTATGCCAGTTTTAGACGGACTGATT", vec![(2, 9), (15, 24)], vec![ex(1, 2, 9), ex(2, 15, 24)], true);
+        let far = al("KIR2DS3*002", b"TTATGTTAGTTTTAGCCGGCCTAATT", vec![(2, 9), (15, 24)], vec![ex(1, 2, 9), ex(2, 15, 24)], true);
+        let short = al("KIR2DS3*005", b"ATGCCAGACGG", vec![(0, 7), (7, 11)], vec![ex(1, 0, 7), ex(2, 7, 11)], false);
+        let mut v = vec![far, whole.clone(), short];
+        assert_eq!(complete_ends(&mut v), 1);
+        assert_eq!(v[2].cds_seq(), whole.cds_seq());
+        assert_eq!((v[2].exons[1].st, v[2].exons[1].en), (7, 16));
+        assert_eq!(v[1].seq, whole.seq);
+        assert_eq!(complete_ends(&mut v), 0);
+    }
 
     /// an entry that starts in its first exon gets what comes before from the nearest whole one
     #[test]

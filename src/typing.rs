@@ -580,7 +580,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
                 }))
             })
             .collect();
-        let mut m = crate::mosaic::Model { groups, floor, margin: mmargin, cross: std::env::var("KIR_CROSS").map_or(true, |v| v != "0"), fresh: std::env::var("KIR_CROSSED").map_or(true, |v| v != "0"), moved: std::env::var("KIR_MOVED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0), phase: std::env::var("KIR_PHASE").ok().and_then(|v| v.parse().ok()).unwrap_or(12.0), absent: cand.iter().map(|v| v.iter().map(|&a| absent[a]).collect()).collect(), debug: std::env::var("KIR_MOSAIC_DEBUG").is_ok(), known: None, linked: (0..ng).map(|_| None).collect(), paths: vec![] };
+        let mut m = crate::mosaic::Model { groups, floor, margin: mmargin, cross: std::env::var("KIR_CROSS").map_or(true, |v| v != "0"), fresh: std::env::var("KIR_CROSSED").map_or(true, |v| v != "0"), fresh_two: std::env::var("KIR_CROSS_FRESH").map_or(true, |v| v != "0"), moved: std::env::var("KIR_MOVED").ok().and_then(|v| v.parse().ok()).unwrap_or(2.0), phase: std::env::var("KIR_PHASE").ok().and_then(|v| v.parse().ok()).unwrap_or(12.0), absent: cand.iter().map(|v| v.iter().map(|&a| absent[a]).collect()).collect(), debug: std::env::var("KIR_MOSAIC_DEBUG").is_ok(), known: None, linked: (0..ng).map(|_| None).collect(), paths: vec![] };
         if std::env::var("KIR_LINK").map_or(true, |v| v != "0") {
             m.know(db, names);
         }

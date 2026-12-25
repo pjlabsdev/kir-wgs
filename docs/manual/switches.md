@@ -49,6 +49,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_MOSAIC` | 12 | introns may be put together from several known copies, at this cost per change; `0`: only whole known copies, as version 1.0 |
 | `KIR_MOSAIC_MARGIN` | 14 | log-likelihood margin of the mosaic model: coding sequences within it are not ruled out; `0`: `KIR_MARGIN` alone |
 | `KIR_CROSS=0` | on | no search over copies of two genes that share reads (KIR2DL5 and KIR3DP1) |
+| `KIR_CROSS_FRESH=0` | on | the search over copies of two genes starts only from the paths already found, not also from other known copies of both genes |
 | `KIR_CROSSED=0` | on | no search for pairs with crossed-over halves (KIR3DL3\*001+\*007 against \*003+\*019) |
 | `KIR_LINK=0` | on | the alleles of the other genes say nothing about those of one gene |
 | `KIR_MOVED` | 2 | margin by which a rare allele is not certain when a common allele next to a new allele explains the reads as well; `0`: off |
@@ -58,6 +59,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_SPECTRUM_PLACES=0` | on | in that check every read counts, also several reads of one DNA fragment (same place, same strand) |
 | `KIR_CONVERT=0` | on | no check whether a called copy holds a piece of another called gene in one exon |
 | `KIR_SWAP=0` | on | no check whether a known and a new coding sequence explain the reads as well as two called copies |
+| `KIR_ENDS=0` | on | read by `build-db`: entries that stop before the end of the coding sequence keep their short last exon, which then counts as a deletion |
 | `KIR_STARTS=0` | on | read by `build-db`: entries that start late keep their missing first bases, as version 1.0 |
 | `KIR_FILL_INTRONS=0` | on | read by `build-db`: no completed second sequence for entries that lack introns (the earlier database, byte for byte) |
 

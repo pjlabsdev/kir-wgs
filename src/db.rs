@@ -381,6 +381,9 @@ pub fn build(dat: &str, outdir: &str) -> Result<(), (&'static str, String)> {
     if starts {
         kirdb::complete_starts(&mut kd.alleles);
     }
+    if std::env::var("KIR_PANEL").map_or(true, |v| v != "0") && std::env::var("KIR_ENDS").map_or(true, |v| v != "0") {
+        kirdb::complete_ends(&mut kd.alleles);
+    }
     let src: Vec<&kirdb::Allele> = kd.alleles.iter().filter(|a| !a.cds.is_empty() && !a.gene.is_empty()).collect();
     let mut genes: Vec<String> = src.iter().map(|a| a.gene.clone()).collect();
     genes.sort();

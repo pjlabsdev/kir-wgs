@@ -248,7 +248,11 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str, fasta: Option<&st
     let mut db = load(dat);
     // coding sequences as the entries give them, for the entries that start late
     let given: Vec<(Vec<u8>, String)> = db.alleles.iter().map(|a| (a.cds_seq(), a.name.clone())).filter(|x| x.0.len() > 900 && !x.0.starts_with(b"ATG")).collect();
+    // and for those that stop early (KIR2DS3*005 after 14 of the 42 bases of exon 9)
+    let whole_end = |c: &[u8]| c.ends_with(b"TAA") || c.ends_with(b"TAG") || c.ends_with(b"TGA");
+    let short: Vec<(Vec<u8>, String)> = db.alleles.iter().filter(|a| !a.genomic && !matches!(a.gene.as_str(), "KIR2DP1" | "KIR3DP1")).map(|a| (a.cds_seq(), a.name.clone())).filter(|x| x.0.len() > 840 && x.0.starts_with(b"ATG") && !whole_end(&x.0)).collect();
     kirdb::complete_starts(&mut db.alleles);
+    kirdb::complete_ends(&mut db.alleles);
     let al = &db.alleles;
     let ctg = read_fasta(region);
     // both strands as separate sequences: only forward hits are used
@@ -444,7 +448,11 @@ pub fn truth(dat: &str, sample: &str, hap: &str, region: &str, fasta: Option<&st
             let n = given.iter().filter(|x| cds.ends_with(&x.0)).map(|x| x.0.len()).max()?;
             Some(given.iter().filter(|x| x.0.len() == n && cds.ends_with(&x.0)).map(|x| x.1.clone()).collect::<Vec<_>>())
         };
-        let (same_cds, dist, nearest) = match by_cds.get(&cds).map(|v| v.iter().map(|&i| al[i].name.clone()).collect::<Vec<_>>()).or_else(late) {
+        let early = || {
+            let n = short.iter().filter(|x| cds.starts_with(&x.0)).map(|x| x.0.len()).max()?;
+            Some(short.iter().filter(|x| x.0.len() == n && cds.starts_with(&x.0)).map(|x| x.1.clone()).collect::<Vec<_>>())
+        };
+        let (same_cds, dist, nearest) = match by_cds.get(&cds).map(|v| v.iter().map(|&i| al[i].name.clone()).collect::<Vec<_>>()).or_else(late).or_else(early) {
             Some(v) => (v, 0, String::new()),
             None => {
                 let mut best = (u32::MAX, vec![]);

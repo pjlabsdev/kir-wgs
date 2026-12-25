@@ -42,7 +42,9 @@ argument. `threads` is 4 when not given.
    copies, which no single entry has. A copy is now a coding sequence plus a path through the introns
    of all known copies of its gene; every change of the path costs 12 log-likelihood units. Other
    coding sequences are tried for every copy, for every two copies of a gene, also with their halves
-   crossed over (`KIR_CROSSED`), and for two copies of genes that share reads (`KIR_CROSS`). The
+   crossed over (`KIR_CROSSED`), and for two copies of genes that share reads (`KIR_CROSS`), also from
+   any two known copies of both genes (`KIR_CROSS_FRESH`): KIR2DL5 and KIR3DP1 have the same first two
+   exons and introns, and which start belongs to which gene can only be decided for both at once. The
    alleles of the other genes count as well (`KIR_LINK`): the two haplotypes of the sample are read as
    mosaics of the known ones, and an allele that sits next to the called neighbours there is more
    likely.
