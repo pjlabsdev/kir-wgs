@@ -58,6 +58,7 @@ measured best on the development and check sets ([validation](../../validation/R
 | `KIR_SPECTRUM=0` | on | no check whether the called coding sequences together explain the 21-mers of the reads, and alternatives without a single read stay possible |
 | `KIR_SPECTRUM_PLACES=0` | on | in that check every read counts, also several reads of one DNA fragment (same place, same strand) |
 | `KIR_CONVERT=0` | on | no check whether a called copy holds a piece of another called gene in one exon |
+| `KIR_RARE_PAIR=0` | on | two different sequences of a gene that are on none of the haplotypes of the panel can both be certain |
 | `KIR_SWAP_NEW=0` | on | the check of `KIR_SWAP` takes a new sequence as rare also when one of the two copies is new or certain only as a gene |
 | `KIR_SWAP=0` | on | no check whether a known and a new coding sequence explain the reads as well as two called copies |
 | `KIR_ENDS=0` | on | read by `build-db`: entries that stop before the end of the coding sequence keep their short last exon, which then counts as a deletion |

@@ -333,6 +333,29 @@ fn changes(db: &Db, pairs: &[Pair], copies: &[Copy], paths: &[Vec<(usize, f64)>]
     (out, sw)
 }
 
+/// Two copies of one gene with different coding sequences that are both known to IPD-KIR but on none of the
+/// haplotypes of the panel (KIR_RARE_PAIR=0 switches the check off). Two such sequences in one sample are
+/// less likely than a common one next to a new one that the reads cannot tell from them: of 9 such pairs
+/// in 403 samples 2 were wrong with certainty in both copies (NA19083 KIR2DL4*013 and *00603, truth
+/// *00102 and a new one; NA19091 KIR3DL3), against 1 in 400 of all other certain calls.
+pub fn rare_pairs(db: &Db, copies: &[Copy]) -> Vec<[usize; 2]> {
+    if db.rev == 0 || std::env::var("KIR_RARE_PAIR").map_or(false, |v| v == "0") {
+        return vec![];
+    }
+    let seen: AHashSet<(&str, &str)> = db.alleles.iter().filter(|a| a.panel.as_ref().map_or(false, |p| !p.src.is_empty())).map(|a| (crate::db::cn_group(&a.gene), a.cds.as_str())).collect();
+    let cds: Vec<Option<&str>> = copies.iter().map(|c| db.alleles.iter().find(|a| a.name == c.allele).map(|a| a.cds.as_str())).collect();
+    let rare = |i: usize| cds[i].map_or(false, |s| !seen.contains(&(copies[i].group.as_str(), s)));
+    let mut v = vec![];
+    for i in 0..copies.len() {
+        for j in i + 1..copies.len() {
+            if copies[i].group == copies[j].group && cds[i] != cds[j] && rare(i) && rare(j) {
+                v.push([i, j]);
+            }
+        }
+    }
+    v
+}
+
 /// two copies of one gene that explain the reads as well with a run of their differences exchanged
 pub struct Swap {
     pub copies: [usize; 2],
@@ -491,6 +514,19 @@ mod tests {
     fn typing(v: &[&str]) -> crate::typing::Typing {
         let copy = |n: &&str| Copy { group: n.split('*').next().unwrap().into(), allele: n.to_string(), equal: vec![], close: vec![], novel: vec![], cap: None };
         crate::typing::Typing { copies: v.iter().map(copy).collect(), pairs_used: 0, paths: vec![vec![]; v.len()] }
+    }
+
+    /// two different sequences that no haplotype of the panel has, not one of them or twice the same
+    #[test]
+    fn two_rare_copies() {
+        let s = dna(780, 3);
+        let mut al: Vec<Allele> = (0..3).map(|i| allele(&format!("KIR2DL4*00{i}"), &with(&s, &[310 + i]))).collect();
+        al.push(Allele { name: "KIR2DL4*000~7".into(), panel: Some(crate::panel::Entry { show: "KIR2DL4*000".into(), dist: 0, same_protein: true, src: vec!["S.h1".into()] }), ..al[0].clone() });
+        let db = Db { schema: String::new(), release: String::new(), genes: vec![], alleles: al, cn_groups: vec!["KIR2DL4".into()], cn_kmers: vec![], flank_kmers: vec![], cn_shared: vec![], rev: 1 };
+        let copy = |n: &str| Copy { group: "KIR2DL4".into(), allele: n.into(), equal: vec![], close: vec![], novel: vec![], cap: None };
+        let pairs = |v: &[&str]| rare_pairs(&db, &v.iter().map(|n| copy(n)).collect::<Vec<_>>());
+        assert_eq!(pairs(&["KIR2DL4*001", "KIR2DL4*000", "KIR2DL4*002"]), vec![[0, 2]]);
+        assert!(pairs(&["KIR2DL4*001", "KIR2DL4*000~7"]).is_empty() && pairs(&["KIR2DL4*001", "KIR2DL4*001"]).is_empty());
     }
 
     /// an exchange that is too rare for two known copies counts beside a new one

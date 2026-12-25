@@ -269,6 +269,14 @@ fn run(a: &[String], trace: Vec<String>) {
             }
         }
     }
+    for p in kirwgs::convert::rare_pairs(&db, &ty.copies) {
+        for (i, o) in [(p[0], p[1]), (p[1], p[0])] {
+            let other = ty.copies[o].allele.clone();
+            let c = &mut ty.copies[i];
+            c.cap = kirwgs::novel::CAP_GENE;
+            runlog::decision("typing", &c.group, &format!("{} next to {other}", c.allele), "both are on none of the known haplotypes, a common sequence next to a new one is more likely: only the gene is certain", json!({}));
+        }
+    }
     // copies that are a new sequence by their reads
     let new: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty()).collect();
     // and those of which only the gene is certain, also because the call is a sequence of the panel
