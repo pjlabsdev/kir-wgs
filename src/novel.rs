@@ -14,6 +14,8 @@ use rayon::prelude::*;
 
 /// the cap of a copy whose name cannot be certain beyond the gene
 pub const CAP_GENE: Option<&'static str> = Some("gene");
+/// certain at most at 3 digits (the amino acids are known)
+pub const CAP_PROTEIN: Option<&'static str> = Some("3");
 
 pub fn enabled() -> bool {
     std::env::var("KIR_NOVEL").map_or(true, |v| v != "0")

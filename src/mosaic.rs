@@ -344,6 +344,8 @@ pub struct Model<'a> {
     pub cross: bool,
     /// pairs of alleles from scratch
     pub fresh: bool,
+    /// the same for two genes at once
+    pub fresh_two: bool,
     /// margin for a rare allele that may be a common one next to a new one
     pub moved: f64,
     /// log-likelihood added to the margin for the same bases in another phase
@@ -354,6 +356,8 @@ pub struct Model<'a> {
     /// known haplotypes, for what the genes say about each other
     pub known: Option<crate::linkage::Known>,
     pub linked: Vec<Option<crate::linkage::Prior>>,
+    /// after `fit`: the intron factor of every pair of a group on the path of every copy
+    pub paths: Vec<Vec<Vec<f64>>>,
 }
 
 /// how much rarer (log) the same bases in another phase may be to ask for the wider margin: 10 times
@@ -553,6 +557,54 @@ impl<'a> Model<'a> {
         v
     }
 
+    /// the same for one copy each of two genes: KIR2DL5 and KIR3DP1 have the same first two exons and
+    /// introns, and another allele there in both changes the whole path of both (HG01502: KIR2DL5A*001
+    /// with KIR3DP1*009 fits 31 log-likelihood units better than 2DL5B*006 with 3DP1*004, which no path
+    /// kept from one of the two led to). Only pairs with another coding sequence in both
+    fn fresh_two(&self, s: &State, set: &[At], least: f64) -> Vec<(f64, [usize; 2])> {
+        let mut e = s.e.clone();
+        for &(g, c) in set {
+            self.g(g).put(&mut e, &s.haps[g][c], -1.0);
+        }
+        let r = [self.g(set[0].0), self.g(set[1].0)];
+        let now = [s.haps[set[0].0][set[0].1].class, s.haps[set[1].0][set[1].1].class];
+        let rest = [r[0].rest(&e, self.floor), r[1].rest(&e, self.floor)];
+        let shared: Vec<(usize, usize)> = r[0].g.pairs.iter().enumerate().filter_map(|(k, p)| r[1].g.pairs.binary_search(p).ok().map(|l| (k, l))).collect();
+        // per class its best entry with introns of its own: what it gives without the shared pairs,
+        // and what each of these gives
+        let side = |i: usize| -> Vec<(f64, usize, Vec<f64>)> {
+            let (r, rest) = (r[i], &rest[i]);
+            let n = rest.len();
+            let one = |j: usize| { let (x, q) = (&r.g.exon[j], &r.g.intron[j]); r.g.prior[j] + crate::typing::sum_ln(n, |k| 1.0 + x[k] * q[k] / rest[k]) };
+            let mut js: Vec<(f64, usize)> = (0..r.of.len())
+                .into_par_iter()
+                .filter_map(|c| r.of[c].iter().filter(|&&j| r.g.db.alleles[r.g.cand[j]].genomic).map(|&j| (one(j), j)).fold(None, |a: Option<(f64, usize)>, b| if a.map_or(true, |a| b.0 > a.0) { Some(b) } else { a }))
+                .collect();
+            js.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+            // the called coding sequence is compared also where no entry with own introns has it
+            let own = r.of[now[i]].iter().map(|&j| (one(j), j)).fold(None, |a: Option<(f64, usize)>, b| if a.map_or(true, |a| b.0 > a.0) { Some(b) } else { a });
+            js.truncate(CLASSES);
+            js.retain(|x| r.class[x.1] != now[i]);
+            js.extend(own);
+            js.into_iter()
+                .map(|(v, j)| {
+                    let w: Vec<f64> = shared.iter().map(|x| { let k = if i == 0 { x.0 } else { x.1 }; r.g.exon[j][k] * r.g.intron[j][k] / rest[k] }).collect();
+                    (v - crate::typing::sum_ln(w.len(), |k| 1.0 + w[k]), j, w)
+                })
+                .collect()
+        };
+        let (a, b) = (side(0), side(1));
+        let mut v: Vec<(f64, [usize; 2])> = a.par_iter().flat_map_iter(|x| b.iter().map(move |y| (x.0 + y.0 + crate::typing::sum_ln(x.2.len(), |k| 1.0 + x.2[k] + y.2[k]), [x.1, y.1]))).collect();
+        let class = |j: &[usize; 2]| [r[0].class[j[0]], r[1].class[j[1]]];
+        let own = v.iter().find(|x| class(&x.1) == now).map_or(f64::MIN, |x| x.0);
+        v.retain(|x| { let c = class(&x.1); c[0] != now[0] && c[1] != now[1] && x.0 > own - least });
+        v.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap().then(a.1.cmp(&b.1)));
+        if self.debug && !v.is_empty() {
+            eprintln!("two {} {} : {} within {least}, best {:+.1}", r[0].name(now[0]), r[1].name(now[1]), v.len(), v[0].0 - own);
+        }
+        v
+    }
+
     /// two copies of one gene with crossed paths: for every pair of classes the present two paths,
     /// each place either as they are or exchanged. Two alleles and their reciprocal recombinants
     /// have the same exons and introns in sum, and the way from one pair to the other is a
@@ -647,7 +699,8 @@ impl<'a> Model<'a> {
             let h = self.g(at.0).start(j);
             self.set(&mut t, at, h);
         }
-        let gs = [set[0].0];
+        let mut gs: Vec<usize> = set.iter().map(|x| x.0).collect();
+        gs.dedup();
         let v = self.total(&t, &gs);
         let v = self.settle(&mut t, set, &gs, v);
         (v, t)
@@ -692,6 +745,10 @@ impl<'a> Model<'a> {
             tries.extend(v.into_iter().take(COMBOS / 2).collect::<Vec<_>>().into_par_iter().map(|(_, j)| self.from(s, set, &j)).collect::<Vec<_>>());
             let v = self.crossed(s, set);
             tries.extend(v.into_iter().filter(|(_, h)| [h[0].class, h[1].class] != now[..] && [h[1].class, h[0].class] != now[..]).take(COMBOS / 2).collect::<Vec<_>>().into_par_iter().map(|(_, h)| self.with(s, set, h)).collect::<Vec<_>>());
+        }
+        if two && self.fresh_two {
+            let v = self.fresh_two(s, set, SETTLE);
+            tries.extend(v.into_iter().take(COMBOS / 2).collect::<Vec<_>>().into_par_iter().map(|(_, j)| self.from(s, set, &j)).collect::<Vec<_>>());
         }
         let mut top = best + 1e-6;
         let mut found = false;
@@ -785,6 +842,11 @@ impl<'a> Model<'a> {
             let w: Vec<(f64, Vec<Hap>)> = self.crossed(s, set).into_iter().filter(|(_, h)| { let k = key(&[h[0].class, h[1].class]); k != same && !known.contains(&k) }).take(FRESH).collect();
             out.extend(w.into_par_iter().filter_map(|(_, h)| { let c = vec![h[0].class, h[1].class]; let (v, t) = self.with(s, set, h); (v > best - limit(&c)).then_some((v, c, t)) }).collect::<Vec<_>>());
             out.extend(v.into_par_iter().filter_map(|(_, j)| { let (v, t) = self.from(s, set, &j); let c = vec![r.class[j[0]], r.class[j[1]]]; (v > best - limit(&c)).then(|| (v, c, t)) }).collect::<Vec<_>>());
+        }
+        if gs.len() == 2 && self.fresh_two {
+            let r = [self.g(gs[0]), self.g(gs[1])];
+            let v: Vec<([usize; 2], Vec<usize>)> = self.fresh_two(s, set, self.margin + SETTLE).into_iter().map(|(_, j)| (j, vec![r[0].class[j[0]], r[1].class[j[1]]])).filter(|x| !out.iter().any(|o| o.1 == x.1)).take(FRESH).collect();
+            out.extend(v.into_par_iter().filter_map(|(j, c)| { let (v, t) = self.from(s, set, &j); (v > best - self.margin).then_some((v, c, t)) }).collect::<Vec<_>>());
         }
         let top = out.iter().map(|x| x.0).fold(f64::MIN, f64::max);
         let better = if top > best + 0.1 { out.iter().find(|x| x.0 == top).map(|x| x.2.clone()) } else { None };
@@ -932,6 +994,7 @@ impl<'a> Model<'a> {
         if self.debug {
             self.explain(&s, &used);
         }
+        self.paths = s.haps.iter().map(|v| v.iter().map(|h| h.q.clone()).collect()).collect();
         // the entry of the class that fits best as a whole stands for the copy
         let entry = (0..start.len())
             .map(|g| {
@@ -1078,11 +1141,39 @@ mod tests {
         // pairs around the middle of A and B span it
         let intron: Vec<Vec<f64>> = ends.iter().map(|e| (0..n).map(|k| { let from = k % 2; if (60..140).contains(&k) { if (90..110).contains(&k) { if *e == (from, from) { 1.0 } else { (-5.0f64).exp() } } else if (if k < 100 { e.0 } else { e.1 }) == from { 1.0 } else { (-1.0f64).exp() } } else { 1.0 } }).collect()).collect();
         let g = Group { db: &d, cand: &cand, pairs: &pairs, exon, intron, place: (0..n).map(|k| k as f64).collect(), len: vec![1; 4], prior: vec![0.0; 4], switch: 12.0 };
-        let mut m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 0.0, absent: vec![], debug: false, known: None, linked: vec![None] };
+        let mut m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, fresh_two: true, moved: 0.0, phase: 0.0, absent: vec![], debug: false, known: None, linked: vec![None], paths: vec![] };
         let (now, _) = m.fit(n, &[vec![2, 3]]);
         let mut now = now[0].clone();
         now.sort_unstable();
         assert_eq!(now, vec![0, 1]);
+    }
+
+    /// two genes with the same start: which start belongs to which gene is only seen in the few pairs of
+    /// one gene alone, and the right pair of entries is found from scratch
+    #[test]
+    fn two_genes_exchange_their_start() {
+        // 160 shared pairs, half from each start; 20 pairs of the first gene alone, 20 of the second
+        let n = 200;
+        let bad = (-10.0f64).exp();
+        let group = |own: std::ops::Range<usize>| {
+            let pairs: Vec<usize> = (0..160).chain(own).collect();
+            // entry 0 has start 0, entry 1 start 1; the pairs of one gene alone come from its entry 1
+            let exon: Vec<Vec<f64>> = (0..2).map(|a| pairs.iter().map(|&k| if (if k < 160 { k % 2 } else { 1 }) == a { 1.0 } else { bad }).collect()).collect();
+            (pairs, exon)
+        };
+        let ((p0, x0), (p1, x1)) = (group(160..180), group(180..200));
+        // the second gene: its entry 1 has start 0
+        let x1: Vec<Vec<f64>> = (0..2).map(|a| (0..180).map(|k| if k < 160 { x1[1 - a][k] } else { x1[a][k] }).collect()).collect();
+        let g = |pairs: &'static [usize], exon: Vec<Vec<f64>>| Group { db: Box::leak(Box::new(db(&["A", "B"]))), cand: &[0, 1], pairs, exon, intron: vec![vec![1.0; 180]; 2], place: (0..180).map(|k| k as f64).collect(), len: vec![1; 2], prior: vec![0.0; 2], switch: 12.0 };
+        let m = Model { groups: vec![Some(Ready::new(g(p0.leak(), x0))), Some(Ready::new(g(p1.leak(), x1)))], floor: 0.01, margin: 3.0, cross: true, fresh: true, fresh_two: true, moved: 0.0, phase: 0.0, absent: vec![], debug: false, known: None, linked: vec![None, None], paths: vec![] };
+        let mut s = State { haps: vec![vec![], vec![]], e: vec![0.0; n] };
+        for g in 0..2 {
+            let h = m.g(g).start(0);
+            m.g(g).put(&mut s.e, &h, 1.0);
+            s.haps[g].push(std::sync::Arc::new(h));
+        }
+        let v = m.fresh_two(&s, &[(0, 0), (1, 0)], 0.0);
+        assert_eq!(v.iter().map(|x| x.1).collect::<Vec<_>>(), vec![[1, 1]]);
     }
 
     /// the same two bases at every place, joined differently: only then the wider margin holds
@@ -1094,7 +1185,7 @@ mod tests {
             a.exons = vec![(1, 0, 9)];
         }
         let g = Group { db: &d, cand: &[0, 1, 2, 3, 4], pairs: &[0], exon: vec![vec![1.0]; 5], intron: vec![vec![1.0]; 5], place: vec![0.0], len: vec![9; 5], prior: vec![0.0; 5], switch: 12.0 };
-        let m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, moved: 0.0, phase: 12.0, absent: vec![], debug: false, known: None, linked: vec![None] };
+        let m = Model { groups: vec![Some(Ready::new(g))], floor: 0.01, margin: 3.0, cross: true, fresh: true, fresh_two: true, moved: 0.0, phase: 12.0, absent: vec![], debug: false, known: None, linked: vec![None], paths: vec![] };
         assert!(m.phased(0, &[0, 1], &[2, 3]) && m.phased(0, &[0, 1], &[3, 2]));
         assert!(!m.phased(0, &[0, 1], &[2, 4]) && !m.phased(0, &[0, 0], &[0, 1]) && !m.phased(0, &[0], &[1]));
     }

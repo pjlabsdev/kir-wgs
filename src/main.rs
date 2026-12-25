@@ -228,7 +228,11 @@ fn run(a: &[String], trace: Vec<String>) {
     }
     // do the called sequences together explain the reads? (crate::spectrum)
     let new: Vec<bool> = ty.copies.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE).collect();
-    let sp = kirwgs::spectrum::check(&db, &inp.pairs, &ty.copies, fm as f64, &new, &|m| log(&m));
+    // a copy with a piece of another gene, which the check for new sites takes for that gene's reads
+    // (crate::convert)
+    let (changes, swaps) = kirwgs::convert::check(&db, &inp.pairs, &ty, fm as f64, &|m| log(&m));
+    let around: Vec<&[u8]> = changes.iter().map(|d| d.around.as_slice()).collect();
+    let sp = kirwgs::spectrum::check(&db, &inp.pairs, &ty.copies, fm as f64, &new, &around, &|m| log(&m));
     // two copies of a gene with new sites, one of them with another protein: which copy a site is on is
     // then open (HG00140: KIR3DL3*014 and *001 called, truth *01307 and a new one)
     let open: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty() && ty.copies.iter().zip(&new).any(|(o, &n)| n && o.group == c.group)).collect();
@@ -242,6 +246,17 @@ fn run(a: &[String], trace: Vec<String>) {
             c.novel.extend(v);
         }
     }
+    for d in &changes {
+        for &i in &d.copies {
+            let c = &mut ty.copies[i];
+            let text = format!("{}{}{}", d.what, if d.silent { ", same amino acids" } else { "" }, if d.copies.len() > 1 { format!(", on one of {} copies", d.copies.len()) } else { String::new() });
+            if !(d.silent && c.cap.is_some()) {
+                c.cap = if d.silent { kirwgs::novel::CAP_PROTEIN } else { kirwgs::novel::CAP_GENE };
+            }
+            runlog::decision("typing", &c.group, &format!("{} holds a piece of another gene", c.allele), if d.silent { "the reads fit better with it, the amino acids stay: certain at most at 3 digits" } else { "the reads fit better with it: only the gene is certain" }, json!({"site": text, "log_likelihood": (d.gain * 10.0).round() / 10.0}));
+            c.novel.push(text);
+        }
+    }
     // an entry that lacks exons (IPD-KIR has 235 of them) names a protein that is not fully known:
     // the reads can fit it, but the name cannot be certain. In the evaluation such a call never
     // equals the coding sequence of an assembled copy: 78 development samples 42 certain calls of
@@ -251,6 +266,36 @@ fn run(a: &[String], trace: Vec<String>) {
             if db.alleles.iter().any(|a| a.name == c.allele && a.partial) {
                 c.cap = kirwgs::novel::CAP_GENE;
                 runlog::decision("typing", &c.group, &format!("{} is an entry without all exons", c.allele), "its protein is not fully known: only the gene is certain", json!({}));
+            }
+        }
+    }
+    for p in kirwgs::convert::rare_pairs(&db, &ty.copies) {
+        for (i, o) in [(p[0], p[1]), (p[1], p[0])] {
+            let other = ty.copies[o].allele.clone();
+            let c = &mut ty.copies[i];
+            c.cap = kirwgs::novel::CAP_GENE;
+            runlog::decision("typing", &c.group, &format!("{} next to {other}", c.allele), "both are on none of the known haplotypes, a common sequence next to a new one is more likely: only the gene is certain", json!({}));
+        }
+    }
+    // copies that are a new sequence by their reads
+    let new: Vec<bool> = ty.copies.iter().map(|c| !c.novel.is_empty()).collect();
+    // and those of which only the gene is certain, also because the call is a sequence of the panel
+    // that is not in IPD-KIR
+    let mut named = ty.copies.clone();
+    kirwgs::panel::names(&db, &mut named);
+    let open: Vec<bool> = named.iter().map(|c| c.cap == kirwgs::novel::CAP_GENE || kirwgs::output::certain(&c.allele, &c.close).1 == "gene").collect();
+    let mut told = std::collections::HashSet::new();
+    for x in swaps.iter().filter(|x| x.counts(x.copies.map(|c| new[c]), x.copies.map(|c| open[c]))) {
+        for &i in &x.copies {
+            let c = &mut ty.copies[i];
+            // the first three digits stay when the exchanged copies still have them
+            let three = |s: &str| s.split('*').nth(1).map(|d| d.chars().take(3).collect::<String>());
+            let keep = x.names.iter().any(|n| three(n) == three(&c.allele));
+            if !(keep && c.cap.is_some()) {
+                c.cap = if keep { kirwgs::novel::CAP_PROTEIN } else { kirwgs::novel::CAP_GENE };
+            }
+            if told.insert(i) {
+                runlog::decision("typing", &c.group, &format!("{} may be another sequence", c.allele), &x.what, json!({"log_likelihood": (x.score * 10.0).round() / 10.0}));
             }
         }
     }

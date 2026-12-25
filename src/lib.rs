@@ -2,6 +2,7 @@
 pub mod bamin;
 pub mod refpack;
 pub mod cn;
+pub mod convert;
 pub mod db;
 pub mod details;
 pub mod errors;

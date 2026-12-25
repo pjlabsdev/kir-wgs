@@ -42,7 +42,9 @@ argument. `threads` is 4 when not given.
    copies, which no single entry has. A copy is now a coding sequence plus a path through the introns
    of all known copies of its gene; every change of the path costs 12 log-likelihood units. Other
    coding sequences are tried for every copy, for every two copies of a gene, also with their halves
-   crossed over (`KIR_CROSSED`), and for two copies of genes that share reads (`KIR_CROSS`). The
+   crossed over (`KIR_CROSSED`), and for two copies of genes that share reads (`KIR_CROSS`), also from
+   any two known copies of both genes (`KIR_CROSS_FRESH`): KIR2DL5 and KIR3DP1 have the same first two
+   exons and introns, and which start belongs to which gene can only be decided for both at once. The
    alleles of the other genes count as well (`KIR_LINK`): the two haplotypes of the sample are read as
    mosaics of the known ones, and an allele that sits next to the called neighbours there is more
    likely.
@@ -68,12 +70,29 @@ argument. `threads` is 4 when not given.
    gene when at two or more coding positions where it differs from every other called allele of
    its gene no read fits only it. An allele whose entry does not contain all exons is certain
    only as a gene as well (`KIR_PARTIAL_CERT`).
-10. **Do the calls explain the reads?** (`KIR_SPECTRUM`): the 21-mers of the called coding sequences
+10. **Pieces of another gene** (`KIR_CONVERT`): KIR genes take over short pieces of each other (gene
+   conversion). A copy with such a piece has no base that the other genes lack, so its reads look
+   like theirs and step 8 does not see it. Every called copy is therefore compared with itself
+   carrying, in one place of one exon, what another called copy has there (up to 8 neighbouring
+   differences). A change counts when all pairs together fit at least 8 log-likelihood units better
+   and the 31-mers around the place agree. The best change is made first and the next is sought with
+   it in place, so one piece is given to one copy; where several copies could carry it equally well,
+   all of them are marked. The copy is certain at 3 digits when the amino acids stay the same,
+   otherwise only as a gene.
+11. **A common and a new sequence** (`KIR_SWAP`): two copies of a gene are compared with the same two
+   copies after an exchange of neighbouring differences. When the result is a known and a new coding
+   sequence, and explains the reads about as well with the frequencies counted in (a new one as 1 in
+   10,000), the called pair is not certain. When one of the two copies is a new sequence by its reads,
+   or certain only as a gene, a new sequence is no longer rare in this comparison, and the name of the
+   other copy is asked more strictly (`KIR_SWAP_NEW`). Two called sequences of a gene that are both on
+   none of the known haplotypes are certain only as a gene (`KIR_RARE_PAIR`).
+12. **Do the calls explain the reads?** (`KIR_SPECTRUM`): the 21-mers of the called coding sequences
    of all genes are compared with those of the reads, without any alignment. A called sequence with a
    stretch that no read has, or a change between two called 21-mers that several reads carry alike
    (insertions and deletions too) and no called allele has, makes the copy certain only as a gene.
-   What was found is listed in `novel` and in the log.
-11. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
+   Reads of one DNA fragment count once (`KIR_SPECTRUM_PLACES`), and pieces found in step 10 are not
+   reported again. What was found is listed in `novel` and in the log.
+13. **Writing** `PREFIX.tsv`, `PREFIX.json`, `PREFIX.report.json` and `PREFIX.html`
    ([output](../output.md)).
 
 A database built by version 1.0 has no haplotype panel and is typed as version 1.0 did; build it
