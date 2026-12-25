@@ -22,8 +22,8 @@ pub struct Val {
 }
 pub const VALIDATION: [Val; 3] = [
     Val { id: "dev", samples: 78, cn_ok: 1241, cn_n: 1248, known3: 1427, ok3: 1410, cert3: 1247, cert3_wrong: 1 },
-    Val { id: "check", samples: 264, cn_ok: 4205, cn_n: 4224, known3: 4974, ok3: 4916, cert3: 4272, cert3_wrong: 3 },
-    Val { id: "unseen", samples: 61, cn_ok: 976, cn_n: 976, known3: 1162, ok3: 1142, cert3: 1000, cert3_wrong: 6 },
+    Val { id: "check", samples: 325, cn_ok: 5181, cn_n: 5200, known3: 6136, ok3: 6058, cert3: 5268, cert3_wrong: 5 },
+    Val { id: "unseen", samples: 122, cn_ok: 1948, cn_n: 1952, known3: 2287, ok3: 2244, cert3: 1980, cert3_wrong: 6 },
 ];
 
 /// genes that only B haplotypes carry (the usual A/B definition: a genotype without any of them is A/A)
@@ -77,7 +77,7 @@ const MSG: &[(&str, &str, &str)] = &[
     ("method-paper", "Forschungsbericht und Software: { $link }", "Research report and software: { $link }"),
     ("val-dev", "{ $samples } Genome mit assemblierten Haplotypen (HPRC, Entwicklung): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } genomes with assembled haplotypes (HPRC, development): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
     ("val-check", "{ $samples } weitere Genome (HPRC, HGSVC, PacBio HiFi; Prüfsatz): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } further genomes (HPRC, HGSVC, PacBio HiFi; check set): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
-    ("val-unseen", "{ $samples } ungesehene Genome (PacBio HiFi, einmal mit der eingefrorenen Version gemessen): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } unseen genomes (PacBio HiFi, measured once with the frozen version): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
+    ("val-unseen", "{ $samples } ungesehene Genome (HPRC Release 3, einmal mit der eingefrorenen Version gemessen): Kopienzahl { $cn_ok } von { $cn_n } Genen richtig; 3 Stellen { $ok3 } von { $known3 } Genkopien richtig; als gesichert angegeben und falsch: { $cert3_wrong } von { $cert3 }", "{ $samples } unseen genomes (HPRC release 3, measured once with the frozen version): copy number right for { $cn_ok } of { $cn_n } genes; 3 digits right for { $ok3 } of { $known3 } gene copies; given as certain but wrong: { $cert3_wrong } of { $cert3 }"),
     ("limit-phase", "Welche Allele auf demselben Chromosom liegen (Haplotyp), lässt sich mit kurzen Reads nicht sicher bestimmen; bei zwei Kopien eines Gens kann die Aufteilung der Stellen auf die Kopien offen sein.", "Which alleles lie on the same chromosome (haplotype) cannot be determined reliably with short reads; with two copies of a gene the split of the sites between the copies can stay open."),
     ("limit-new", "Allele, die nicht in IPD-KIR stehen, werden als das nächste bekannte Allel angegeben; die gesicherte Auflösung ist dann kürzer.", "Alleles that are not in IPD-KIR are given as the nearest known allele; the certain resolution is then shorter."),
     ("limit-2dl5", "KIR2DL5A und KIR2DL5B werden für die Kopienzahl zusammengezählt (KIR2DL5).", "KIR2DL5A and KIR2DL5B are counted together for the copy number (KIR2DL5)."),

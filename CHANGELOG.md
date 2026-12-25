@@ -16,8 +16,8 @@
   | samples | copy number right | alleles right at 3 digits | certain at 3 digits but wrong | distinct alleles missed | extra |
   |---|---|---|---|---|---|
   | 78 development | 1238 -> 1241 of 1248 | 1373 -> 1410 of 1427 | 12 of 1073 -> 1 of 1247 | 67 -> 29 (T1K 107) | 68 -> 24 (T1K 129) |
-  | 264 check | 4193 -> 4205 of 4224 | 4756 -> 4916 of 4974 | 26 of 3825 -> 3 of 4272 | 220 -> 73 (T1K 320) | 215 -> 74 (T1K 383) |
-  | 61 unseen | 974 -> 976 of 976 | 1102 -> 1142 of 1162 | 15 of 895 -> 6 of 1000 | 63 -> 24 (T1K 74) | 67 -> 24 (T1K 95) |
+  | 325 check | 5167 -> 5181 of 5200 | 5858 -> 6058 of 6136 | 41 of 4720 -> 5 of 5268 | 283 -> 97 (T1K 394) | 282 -> 98 (T1K 478) |
+  | 122 unseen | 1947 -> 1948 of 1952 | 2182 -> 2244 of 2287 | 20 of 1751 -> 6 of 1980 | 111 -> 58 (T1K 148) | 117 -> 56 (T1K 175) |
 
   Before: the method of 1.0.0 against the same truth and IPD-KIR 2.16.0 (`validation/results/method-1.0`). Run time 8.4 s wall, 28.0 s CPU, 798 MB (T1K 23.5 s, 81.2 s, 776 MB; `validation/results/timing`).
 
@@ -27,7 +27,7 @@
 - **Fewer wrong statements given as certain.** Each step has its own switch; with all of them off the results are byte-identical to the version before:
   - a copy with a short piece of another KIR gene (gene conversion) is recognised as new (`KIR_CONVERT`): its reads look like those of the other gene, so no check of single sites sees it;
   - two copies of a gene are no longer certain when a known and a new coding sequence explain the reads as well (`KIR_SWAP`), asked more strictly beside a copy that is new or certain only as a gene (`KIR_SWAP_NEW`);
-  - two different sequences of a gene that are on none of the haplotypes of the panel are certain only as a gene (`KIR_RARE_PAIR`), added after the measurement on the unseen samples;
+  - two different sequences of a gene that are on none of the haplotypes of the panel are certain only as a gene (`KIR_RARE_PAIR`), added after a measurement on 61 samples that are check samples now;
   - two copies of two genes are also searched from any two known copies (`KIR_CROSS_FRESH`): KIR2DL5 and KIR3DP1 have the same first two exons and introns, and the start of both could be exchanged (HG01502, HG00642);
   - 31 entries of IPD-KIR that stop before the end of the coding sequence (for example KIR2DS3\*005, KIR3DL3\*01403) get the rest of their last exon (`KIR_ENDS`, read by `build-db`); before, the missing bases counted as a deletion;
   - duplicates of one DNA fragment count once when the reads are compared with the called sequences (`KIR_SPECTRUM_PLACES`).
@@ -35,15 +35,16 @@
   | samples | certain at 3 digits but wrong | certain at 5 digits but wrong | alleles right at 3 digits | extra alleles |
   |---|---|---|---|---|
   | 78 development | 4 of 1265 -> 1 of 1247 | 4 of 1193 -> 1 of 1180 | 1411 -> 1410 of 1427 | 23 -> 24 |
-  | 264 check | 16 of 4320 -> 3 of 4272 | 20 of 4068 -> 8 of 4035 | 4913 -> 4916 of 4974 | 77 -> 74 |
-  | 61 unseen | 6 of 994 -> 6 of 1000 | 6 of 946 -> 6 of 949 | 1142 -> 1142 of 1162 | 24 -> 24 |
+  | 325 check | 22 of 5314 -> 5 of 5268 | 26 of 5014 -> 10 of 4980 | 6055 -> 6058 of 6136 | 101 -> 98 |
+  | 122 unseen | 7 of 2006 -> 6 of 1980 | 8 of 1900 -> 6 of 1876 | 2245 -> 2244 of 2287 | 56 -> 56 |
 
-  Before: the version with the haplotype panel but without these steps, same truth. Copy number is unchanged. The unseen samples were measured once with the version frozen before `KIR_RARE_PAIR`: the steps up to then changed none of their wrong statements. `KIR_RARE_PAIR` takes the certainty from 4 of these 6 and from 7 right names of all 403 samples. The steps cost run time (8.9 s wall before them, 12.7 s with them), which the next point wins back.
-- **Faster, with the same results.** 13.1 s -> 8.4 s wall, 38.7 s -> 28.0 s CPU, 778 MB -> 798 MB (5 samples, 3 runs each, 4 threads, both versions and T1K in turn on the same machine; T1K 23.5 s, 81.2 s, 776 MB). `.tsv` and `.json` are byte-identical on all 525 samples compared (403 of the sets above and 122 new ones), and with 1 and 4 threads (5 samples):
+  Before: the version with the haplotype panel but without these steps, same truth. Copy number is unchanged. 61 of the check samples were still unseen when the version before `KIR_RARE_PAIR` was measured on them (6 of 1000 certain names wrong); that rule takes the certainty from 4 of these 6 and from 7 right names of all 403 development and check samples, and had no case in the unseen ones. The steps cost run time (8.9 s wall before them, 12.7 s with them), which the next point wins back.
+- **Faster, with the same results.** 13.1 s -> 8.4 s wall, 38.7 s -> 28.0 s CPU, 778 MB -> 798 MB (5 samples, 3 runs each, 4 threads, both versions and T1K in turn on the same machine; T1K 23.5 s, 81.2 s, 776 MB). `.tsv` and `.json` are byte-identical on all 525 samples compared (all of the sets above), and with 1 and 4 threads (5 samples):
   - reads are aligned to the pieces of the alleles four texts at a time (AVX2 where the processor has it, the same code otherwise);
   - sets of copies are searched ahead on all threads; what comes behind an improvement is searched again, so the order and the result stay those of one by one;
   - the matrices of the gene groups and the search for gene conversions run on all threads;
   - the two FASTQ files are read ahead by a thread each, and the 31-mers of the pairs are looked up on all threads.
+- New unseen set: 122 samples of HPRC release 3 (Verkko assemblies), measured once with the frozen version; the 61 unseen samples before them are check samples now (264 -> 325). How they were chosen and what is wrong in them: `validation/README.md`. The text of the software report names the new set and no longer says what the new numbers do not show (memory, overlap of the intervals, share of uncertain KIR3DL3 and KIR3DL2 copies).
 - The start file and the manual use IPD-KIR 2.16.0 (2352 alleles, 48 more than 2.15.0); `kir-wgs --check-db` also prints the revision of the database.
 - `kir-wgs-validate truth` and `eval`: entries that start late or stop early are completed as in the database, and a copy that has all that such an entry holds counts as this allele; where two assignments of calls to true copies are equally good, the one with fewer wrong certain statements counts (HG01243).
 - `kir-wgs-validate truth`: gene copies are searched in windows and again beside every copy found, so two copies of a gene on one contig are both in the truth table (for example KIR2DL4 and KIR3DL1 of HG02630); part of the copy-number "errors" of 1.0.0 were gaps of the truth. New command `kir-wgs-validate panel`.
