@@ -54,8 +54,8 @@ open out/sample.html            # Linux: xdg-open
   as certain at 3 digits were wrong.
 - **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 1039 / 1063
   against 989 / 1063, wrong extra alleles 24 against 95 (same 61 genomes).
-- **Faster than T1K** on the reads of the KIR region: 12.7 s against 19.8 s wall, with the same
-  memory (776 MB).
+- **Faster than T1K** on the reads of the KIR region: 8.4 s against 23.5 s wall, with about
+  the same memory (798 MB against 776 MB).
 - **One program, nothing else to install:** Rust, macOS, Linux and Windows; FASTQ, BAM and CRAM;
   MCP server for agents (`kir-wgs mcp`); `hla-wgs kir-ligands` joins the result with hla-wgs into
   HLA-KIR receptor-ligand pairs.
@@ -105,7 +105,7 @@ own haplotypes, and samples with a parent or child in the panel also without tho
 | distinct 3-digit alleles wrong (extra) | 24 | 95 |
 
 Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
-kir-wgs 12.7 s wall, 37.6 s CPU, 776 MB; T1K 19.8 s, 67.0 s, 776 MB (`validation/results/timing`;
+kir-wgs 8.4 s wall, 28.0 s CPU, 798 MB; T1K 23.5 s, 81.2 s, 776 MB (`validation/results/timing`;
 every run as a box plot in figure 4 of the report).
 
 ## Start

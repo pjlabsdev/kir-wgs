@@ -12,6 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 gc-panel = { path = "crates/gc-panel" }
+gc-sys = { path = "crates/gc-sys" }
 ahash = "0.8.12"
 flate2 = "1.1.11"
 memchr = "2.8.3"

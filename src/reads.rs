@@ -1,6 +1,7 @@
 //! Paired reads from two FASTQ files (plain or gzip). Pairs are kept in memory only when one mate
 //! shares a 31-mer with a KIR allele or the flanks; the copy-number 31-mers are counted on all reads.
 use crate::db::{kmers, Db};
+use rayon::prelude::*;
 use std::io::{BufRead, BufReader, Read};
 
 pub struct Pair {
@@ -21,7 +22,7 @@ pub struct Input {
 
 type Fail = (&'static str, String);
 
-fn open(path: &str) -> Result<Box<dyn BufRead>, Fail> {
+fn open(path: &str) -> Result<Box<dyn BufRead + Send>, Fail> {
     let io = |e: std::io::Error| (if e.kind() == std::io::ErrorKind::NotFound { "KW-E010" } else { "KW-E015" }, format!("{path}: {e}"));
     let mut f = std::fs::File::open(path).map_err(io)?;
     let mut magic = [0u8; 2];
@@ -82,10 +83,18 @@ pub struct Collector {
     pairs: Vec<Pair>,
     total: usize,
     /// `kir-wgs extract`: every pair goes here as interleaved FASTQ instead of being kept
-    dump: Option<Box<dyn std::io::Write>>,
+    dump: Option<Box<dyn std::io::Write + Sync>>,
 }
 
 const FLANK: u16 = u16::MAX;
+
+/// what Collector::look found
+#[derive(Default)]
+struct Look {
+    keep: bool,
+    cn: Vec<(u16, u32)>,
+    shared: Vec<u32>,
+}
 
 impl Collector {
     pub fn new(db: &Db) -> Collector {
@@ -99,12 +108,21 @@ impl Collector {
         for (i, &k) in db.flank_kmers.iter().enumerate() {
             cn_at.insert(k, (FLANK, i as u32));
         }
-        let mut recruit: ahash::AHashSet<u64> = ahash::AHashSet::new();
-        for a in &db.alleles {
-            kmers(a.seq.as_bytes(), |_, k| {
-                recruit.insert(k);
-            });
-        }
+        // most 31-mers are in many alleles, so the sets of a few parts are small and joined quickly
+        let part = |v: &[crate::db::Allele]| {
+            let mut m: ahash::AHashSet<u64> = ahash::AHashSet::new();
+            for a in v {
+                kmers(a.seq.as_bytes(), |_, k| {
+                    m.insert(k);
+                });
+            }
+            m
+        };
+        let recruit = db.alleles.par_chunks(db.alleles.len() / rayon::current_num_threads() + 1).map(part).reduce_with(|a, b| {
+            let (mut a, b) = if a.len() < b.len() { (b, a) } else { (a, b) };
+            a.extend(b);
+            a
+        }).unwrap_or_default();
         Collector {
             cn_at,
             recruit,
@@ -120,7 +138,7 @@ impl Collector {
     }
 
     /// a collector that writes every pair as interleaved FASTQ (Phred+33) and keeps nothing
-    pub fn dump(w: Box<dyn std::io::Write>) -> Collector {
+    pub fn dump(w: Box<dyn std::io::Write + Sync>) -> Collector {
         Collector { cn_at: Default::default(), recruit: Default::default(), min_hits: 0, gene_counts: vec![], flank_counts: vec![], shared_at: Default::default(), shared_counts: vec![], pairs: vec![], total: 0, dump: Some(w) }
     }
 
@@ -134,27 +152,43 @@ impl Collector {
             }
             return;
         }
-        let mut keep = false;
+        let l = self.look(s1, s2);
+        self.take(l, name, s1, q1, s2, q2);
+    }
+
+    /// what the 31-mers of a pair say: is it kept, and which copy-number 31-mers it has
+    fn look(&self, s1: &[u8], s2: &[u8]) -> Look {
+        let mut l = Look::default();
         for s in [s1, s2] {
             let mut hits = 0;
             kmers(s, |_, k| {
-                if let Some(&(g, i)) = self.cn_at.get(&k) {
-                    if g == FLANK {
-                        self.flank_counts[i as usize] += 1;
-                    } else {
-                        self.gene_counts[g as usize][i as usize] += 1;
-                    }
+                if let Some(&x) = self.cn_at.get(&k) {
+                    l.cn.push(x);
                 }
                 if let Some(&i) = self.shared_at.get(&k) {
-                    self.shared_counts[i as usize] += 1;
+                    l.shared.push(i);
                 }
-                if !keep && self.recruit.contains(&k) {
+                if !l.keep && self.recruit.contains(&k) {
                     hits += 1;
-                    keep = hits >= self.min_hits;
+                    l.keep = hits >= self.min_hits;
                 }
             });
         }
-        if keep {
+        l
+    }
+
+    fn take(&mut self, l: Look, name: &str, s1: &[u8], q1: &[u8], s2: &[u8], q2: &[u8]) {
+        for (g, i) in l.cn {
+            if g == FLANK {
+                self.flank_counts[i as usize] += 1;
+            } else {
+                self.gene_counts[g as usize][i as usize] += 1;
+            }
+        }
+        for i in l.shared {
+            self.shared_counts[i as usize] += 1;
+        }
+        if l.keep {
             self.pairs.push(Pair { name: name.to_string(), seq: [s1.to_ascii_uppercase(), s2.to_ascii_uppercase()], qual: [q1.to_vec(), q2.to_vec()] });
         }
     }
@@ -164,26 +198,58 @@ impl Collector {
     }
 }
 
+/// records of one file in blocks, read ahead by a thread of its own; the last block ends with what
+/// stopped the reading
+type Block = (Vec<[String; 4]>, Option<Result<(), Fail>>);
+const BLOCK: usize = 2048;
+
+fn ahead(path: &str) -> Result<std::sync::mpsc::Receiver<Block>, Fail> {
+    let mut f = open(path)?;
+    let (tx, rx) = std::sync::mpsc::sync_channel(8);
+    std::thread::spawn(move || loop {
+        let mut v = Vec::with_capacity(BLOCK);
+        let mut end = None;
+        while v.len() < BLOCK && end.is_none() {
+            let mut b: [String; 4] = Default::default();
+            match next_rec(&mut *f, &mut b) {
+                Ok(true) => v.push(b),
+                Ok(false) => end = Some(Ok(())),
+                Err(e) => end = Some(Err(e)),
+            }
+        }
+        let last = end.is_some();
+        if tx.send((v, end)).is_err() || last {
+            return;
+        }
+    });
+    Ok(rx)
+}
+
 /// all pairs of two FASTQ files; an error carries its code
 pub fn read_fastq(db: &Db, r1: &str, r2: &str) -> Result<Input, Fail> {
+    let a = ahead(r1)?;
+    let b = ahead(r2)?;
     let mut col = Collector::new(db);
-    let mut a = open(r1)?;
-    let mut b = open(r2)?;
-    let (mut x, mut y): ([String; 4], [String; 4]) = Default::default();
     loop {
-        let ha = next_rec(&mut *a, &mut x).map_err(|(c, e)| (c, format!("{r1}: {e}")))?;
-        let hb = next_rec(&mut *b, &mut y).map_err(|(c, e)| (c, format!("{r2}: {e}")))?;
-        if !ha || !hb {
-            if ha != hb {
-                return Err(("KW-E016", format!("{r1} and {r2} have a different number of reads")));
+        let ((x, ea), (y, eb)) = (a.recv().unwrap(), b.recv().unwrap());
+        let looks: Vec<Look> = x.par_iter().zip(&y).with_min_len(64).map(|(x, y)| col.look(x[1].as_bytes(), y[1].as_bytes())).collect();
+        for ((x, y), l) in x.iter().zip(&y).zip(looks) {
+            let (n1, n2) = (qname(&x[0]), qname(&y[0]));
+            if n1 != n2 {
+                return Err(("KW-E016", format!("{r1} and {r2} are not in the same order: read {} is {n1} in R1 and {n2} in R2", col.total + 1)));
             }
-            break;
+            col.total += 1;
+            col.take(l, &n1, x[1].as_bytes(), x[3].as_bytes(), y[1].as_bytes(), y[3].as_bytes());
         }
-        let (n1, n2) = (qname(&x[0]), qname(&y[0]));
-        if n1 != n2 {
-            return Err(("KW-E016", format!("{r1} and {r2} are not in the same order: read {} is {n1} in R1 and {n2} in R2", col.total + 1)));
+        // blocks are full up to the last one, so the first file that stops has the shorter block; the
+        // record that stopped it is looked at before that of the other file
+        let stop = |e: Option<Result<(), Fail>>, p: &str| e.map(|r| r.map_err(|(c, e)| (c, format!("{p}: {e}"))));
+        let (sa, sb) = if x.len() <= y.len() { (stop(ea, r1), if x.len() == y.len() { stop(eb, r2) } else { None }) } else { (None, stop(eb, r2)) };
+        match (sa, sb) {
+            (Some(Err(e)), _) | (_, Some(Err(e))) => return Err(e),
+            (Some(_), Some(_)) => return Ok(col.finish()),
+            (Some(_), None) | (None, Some(_)) => return Err(("KW-E016", format!("{r1} and {r2} have a different number of reads"))),
+            (None, None) => {}
         }
-        col.add(&n1, x[1].as_bytes(), x[3].as_bytes(), y[1].as_bytes(), y[3].as_bytes());
     }
-    Ok(col.finish())
 }

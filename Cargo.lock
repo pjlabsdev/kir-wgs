@@ -1231,6 +1231,7 @@ dependencies = [
  "ahash",
  "flate2",
  "gc-panel",
+ "gc-sys",
  "libc",
  "md-5",
  "memchr",
