@@ -49,13 +49,13 @@ open out/sample.html            # Linux: xdg-open
 
 - **Copy number and alleles in one step, with what is certain.** Every KIR gene gets its copy
   number, every copy its allele, cut to the digits the reads support (7, 5, 3 or only the gene).
-- **Tested on genomes outside its development:** on 57 HGSVC3 genomes with assembly truth, measured
-  with the frozen version, copy number right for 911 / 912 genes, and only 4 / 924 alleles stated
+- **Tested on genomes outside its development:** on 61 genomes with assembly truth, measured once
+  with the frozen version, copy number right for 976 / 976 genes, and only 6 / 1000 alleles stated
   as certain at 3 digits were wrong.
-- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 934 / 956
-  against 874 / 956, wrong extra alleles 24 against 101 (same 57 genomes).
-- **Faster and smaller than T1K** on the reads of the KIR region: 8.9 s against 18.0 s wall,
-  689 MB against 776 MB.
+- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 1039 / 1063
+  against 989 / 1063, wrong extra alleles 24 against 95 (same 61 genomes).
+- **Faster than T1K** on the reads of the KIR region: 12.7 s against 19.8 s wall, with the same
+  memory (776 MB).
 - **One program, nothing else to install:** Rust, macOS, Linux and Windows; FASTQ, BAM and CRAM;
   MCP server for agents (`kir-wgs mcp`); `hla-wgs kir-ligands` joins the result with hla-wgs into
   HLA-KIR receptor-ligand pairs.
@@ -77,34 +77,35 @@ protein of the copy is not in IPD-KIR.
 | 78 development samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
 | copy number right | 1241 / 1248 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 1411 / 1427 | (not reported) |
-| certain at 3 digits but wrong | 4 / 1265 | (not reported) |
-| distinct 3-digit alleles found | 1250 / 1278 | 1171 / 1278 |
-| distinct 3-digit alleles wrong (extra) | 23 | 129 |
+| alleles per copy right at 3 digits (known protein) | 1410 / 1427 | (not reported) |
+| certain at 3 digits but wrong | 1 / 1247 | (not reported) |
+| distinct 3-digit alleles found | 1249 / 1278 | 1171 / 1278 |
+| distinct 3-digit alleles wrong (extra) | 24 | 129 |
 
 | 264 check samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 2302 / 2320 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 2698 / 2725 | (not reported) |
-| certain at 3 digits but wrong | 7 / 2367 | (not reported) |
-| distinct 3-digit alleles found | 2359 / 2396 | 2231 / 2396 |
-| distinct 3-digit alleles wrong (extra) | 35 | 196 |
+| copy number right | 4205 / 4224 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 4916 / 4974 | (not reported) |
+| certain at 3 digits but wrong | 3 / 4272 | (not reported) |
+| distinct 3-digit alleles found | 4323 / 4396 | 4076 / 4396 |
+| distinct 3-digit alleles wrong (extra) | 74 | 383 |
 
 The unseen set took no part in development and was measured once with the frozen version
-(`validation/results/unseen`); nothing was changed afterwards. Samples that an earlier version was
+(`validation/results/unseen`). Its wrong statements led to one more rule (`KIR_RARE_PAIR`), which only
+takes certainty away; the table shows the measurement before it. Samples that an earlier version was
 measured on are part of the check set now. Samples of the haplotype panel are measured without their
 own haplotypes, and samples with a parent or child in the panel also without those.
 
 | 61 unseen samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 911 / 912 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 1047 / 1067 | (not reported) |
-| certain at 3 digits but wrong | 4 / 924 | (not reported) |
-| distinct 3-digit alleles found | 934 / 956 | 874 / 956 |
-| distinct 3-digit alleles wrong (extra) | 24 | 101 |
+| copy number right | 976 / 976 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 1142 / 1162 | (not reported) |
+| certain at 3 digits but wrong | 6 / 1000 | (not reported) |
+| distinct 3-digit alleles found | 1039 / 1063 | 989 / 1063 |
+| distinct 3-digit alleles wrong (extra) | 24 | 95 |
 
 Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
-kir-wgs 8.9 s wall, 27.2 s CPU, 689 MB; T1K 18.0 s, 61.2 s, 776 MB (`validation/results/timing`;
+kir-wgs 12.7 s wall, 37.6 s CPU, 776 MB; T1K 19.8 s, 67.0 s, 776 MB (`validation/results/timing`;
 every run as a box plot in figure 4 of the report).
 
 ## Start

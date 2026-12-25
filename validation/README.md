@@ -38,7 +38,10 @@ of the other sets. They were chosen from the truth tables alone, before any typi
 on one contig from KIR3DL3 to KIR3DL2, each of the two once. Of 68 samples 7 did not meet this
 (HG02126, HG02656, HG02954, HG03101, NA18740, NA19350, NA20807); by the same rule HG00366, HG01355,
 HG01925, HG02686, HG03134, HG03137 and HG03617 were left out of the 62. The set was measured once
-with the frozen version, and nothing was changed afterwards.
+with the frozen version (`results/unseen`). Four of its six wrong certain statements were two pairs of
+sequences that no known haplotype has; the rule `KIR_RARE_PAIR` was added for them afterwards. It only
+takes certainty away. `results/dev` and `results/check` are from the version with it, `results/unseen`
+stays as measured.
 
 The haplotype panel of the program holds the gene copies of the 223 HPRC samples. Every one of them
 is measured without its own haplotypes (`KIR_PANEL_SKIP=SAMPLE`), and the other samples with a
