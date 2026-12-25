@@ -49,11 +49,11 @@ open out/sample.html            # Linux: xdg-open
 
 - **Copy number and alleles in one step, with what is certain.** Every KIR gene gets its copy
   number, every copy its allele, cut to the digits the reads support (7, 5, 3 or only the gene).
-- **Tested on genomes outside its development:** on 61 genomes with assembly truth, measured once
-  with the frozen version, copy number right for 976 / 976 genes, and only 6 / 1000 alleles stated
+- **Tested on genomes outside its development:** on 122 genomes with assembly truth, measured once
+  with the frozen version, copy number right for 1948 / 1952 genes, and only 6 / 1980 alleles stated
   as certain at 3 digits were wrong.
-- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 1039 / 1063
-  against 989 / 1063, wrong extra alleles 24 against 95 (same 61 genomes).
+- **Finds more alleles than T1K and invents fewer:** distinct 3-digit alleles found 1989 / 2047
+  against 1899 / 2047, wrong extra alleles 56 against 175 (same 122 genomes).
 - **Faster than T1K** on the reads of the KIR region: 8.4 s against 23.5 s wall, with about
   the same memory (798 MB against 776 MB).
 - **One program, nothing else to install:** Rust, macOS, Linux and Windows; FASTQ, BAM and CRAM;
@@ -65,9 +65,10 @@ All numbers come from `validation/results` and are explained in the tables below
 ## Validation
 
 Truth: haplotype-resolved assemblies of the Human Pangenome Reference Consortium (HPRC),
-part of the check set from the Human Genome Structural Variation Consortium (HGSVC3), another part
-and the unseen set from PacBio HiFi genomes of 1000 Genomes samples (hifiasm assemblies); reads:
-30x Illumina genomes of the same samples from the 1000 Genomes Project. Numbers from
+release 2 for the development and part of the check set and release 3 (Verkko assemblies) for the
+unseen set; the rest of the check set from the Human Genome Structural Variation Consortium (HGSVC3)
+and from PacBio HiFi genomes of 1000 Genomes samples (hifiasm assemblies); reads: 30x Illumina
+genomes of the same samples from the 1000 Genomes Project. Numbers from
 `kir-wgs-validate eval`
 ([validation](validation/README.md), `validation/results/dev`, `validation/results/check` and
 `validation/results/unseen`). The development set set the parameters; the check set decided
@@ -82,27 +83,27 @@ protein of the copy is not in IPD-KIR.
 | distinct 3-digit alleles found | 1249 / 1278 | 1171 / 1278 |
 | distinct 3-digit alleles wrong (extra) | 24 | 129 |
 
-| 264 check samples | kir-wgs | T1K 1.0.10 |
+| 325 check samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 4205 / 4224 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 4916 / 4974 | (not reported) |
-| certain at 3 digits but wrong | 3 / 4272 | (not reported) |
-| distinct 3-digit alleles found | 4323 / 4396 | 4076 / 4396 |
-| distinct 3-digit alleles wrong (extra) | 74 | 383 |
+| copy number right | 5181 / 5200 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 6058 / 6136 | (not reported) |
+| certain at 3 digits but wrong | 5 / 5268 | (not reported) |
+| distinct 3-digit alleles found | 5362 / 5459 | 5065 / 5459 |
+| distinct 3-digit alleles wrong (extra) | 98 | 478 |
 
 The unseen set took no part in development and was measured once with the frozen version
-(`validation/results/unseen`). Its wrong statements led to one more rule (`KIR_RARE_PAIR`), which only
-takes certainty away; the table shows the measurement before it. Samples that an earlier version was
-measured on are part of the check set now. Samples of the haplotype panel are measured without their
-own haplotypes, and samples with a parent or child in the panel also without those.
+(`validation/results/unseen`); nothing that changes a result was altered afterwards. Samples that an
+earlier version was measured on are part of the check set now. Samples of the haplotype panel are
+measured without their own haplotypes, and samples with a parent or child in the panel also without
+those.
 
-| 61 unseen samples | kir-wgs | T1K 1.0.10 |
+| 122 unseen samples | kir-wgs | T1K 1.0.10 |
 |---|---|---|
-| copy number right | 976 / 976 genes | (not reported) |
-| alleles per copy right at 3 digits (known protein) | 1142 / 1162 | (not reported) |
-| certain at 3 digits but wrong | 6 / 1000 | (not reported) |
-| distinct 3-digit alleles found | 1039 / 1063 | 989 / 1063 |
-| distinct 3-digit alleles wrong (extra) | 24 | 95 |
+| copy number right | 1948 / 1952 genes | (not reported) |
+| alleles per copy right at 3 digits (known protein) | 2244 / 2287 | (not reported) |
+| certain at 3 digits but wrong | 6 / 1980 | (not reported) |
+| distinct 3-digit alleles found | 1989 / 2047 | 1899 / 2047 |
+| distinct 3-digit alleles wrong (extra) | 56 | 175 |
 
 Run time on the reads of the KIR region (5 samples, 3 runs each, 4 threads, same machine):
 kir-wgs 8.4 s wall, 28.0 s CPU, 798 MB; T1K 23.5 s, 81.2 s, 776 MB (`validation/results/timing`;
