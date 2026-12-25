@@ -135,6 +135,8 @@ const FRESH: usize = 10;
 const SETTLE: f64 = 15.0;
 /// pairs two genes must share to be searched together
 const SHARED: usize = 20;
+/// sets of copies searched at the same time
+const AHEAD: usize = 8;
 
 impl<'a> Ready<'a> {
     pub fn new(g: Group<'a>) -> Self {
@@ -928,15 +930,22 @@ impl<'a> Model<'a> {
             let mut changed: Vec<usize> = vec![1; start.len()];
             for round in 1..=4 {
                 let mut any = false;
-                for set in used.iter().flat_map(|&g| within(g)).chain(across.iter().cloned()) {
-                    if set.iter().all(|x| changed[x.0] < round) {
-                        continue;
-                    }
-                    if self.search(&mut s, &set) {
+                let sets: Vec<Vec<At>> = used.iter().flat_map(|&g| within(g)).chain(across.iter().cloned()).collect();
+                let mut i = 0;
+                while i < sets.len() {
+                    // the next sets are searched at the same time, all from the present state; what comes
+                    // behind the first that improves it is done again (same result as one by one)
+                    let next: Vec<usize> = (i..sets.len()).filter(|&k| sets[k].iter().any(|x| changed[x.0] >= round)).take(AHEAD).collect();
+                    let Some(&last) = next.last() else { break };
+                    let new = next.par_iter().map(|&k| { let mut t = s.clone(); self.search(&mut t, &sets[k]).then_some((k, t)) }).collect::<Vec<_>>().into_iter().flatten().next();
+                    i = last + 1;
+                    if let Some((k, t)) = new {
+                        s = t;
                         any = true;
-                        for x in &set {
+                        for x in &sets[k] {
                             changed[x.0] = round + 1;
                         }
+                        i = k + 1;
                     }
                 }
                 if !any {
@@ -949,12 +958,18 @@ impl<'a> Model<'a> {
             }
             let common = |x: &str, y: &str| x.bytes().zip(y.bytes()).take_while(|(p, q)| p == q).count();
             let mut moved = false;
-            for set in used.iter().flat_map(|&g| within(g)).chain(across.iter().cloned()) {
+            let sets: Vec<Vec<At>> = used.iter().flat_map(|&g| within(g)).chain(across.iter().cloned()).collect();
+            let mut ready: std::collections::VecDeque<(Vec<Vec<usize>>, Option<State>)> = Default::default();
+            for (k, set) in sets.iter().enumerate() {
                 let now: Vec<usize> = set.iter().map(|&(g, c)| s.haps[g][c].class).collect();
-                let (cs, better) = self.near(&s, &set);
+                if ready.is_empty() {
+                    ready = sets[k..(k + AHEAD).min(sets.len())].par_iter().map(|x| self.near(&s, x)).collect::<Vec<_>>().into();
+                }
+                let (cs, better) = ready.pop_front().unwrap();
                 if let (Some(t), true) = (better, again < 3) {
                     s = t;
                     moved = true;
+                    ready.clear();
                     continue;
                 }
                 for mut c in cs {

@@ -286,6 +286,7 @@ pub fn run(db: &Db, pairs: &[Pair], cn: &[GeneCn], depth: f64, log: &dyn Fn(Stri
     log(format!("representatives: {} pairs x {} alleles in {:.1} s", pairs.len(), reps.len(), t.elapsed().as_secs_f64()));
     // step 2: per group, its candidate pairs against all its alleles (whole sequence and exons only)
     let per: Vec<(Vec<Vec<u16>>, Vec<Vec<u16>>)> = (0..ng)
+        .into_par_iter()
         .map(|g| {
             if pre[g].is_empty() {
                 return (vec![], vec![]);

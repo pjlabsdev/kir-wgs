@@ -203,9 +203,11 @@ fn changes(db: &Db, pairs: &[Pair], copies: &[Copy], paths: &[Vec<(usize, f64)>]
     let n = seqs.len();
     // (copy, exon, what)
     let mut from: Vec<(usize, u32, String, f64)> = vec![];
-    for (c, b) in body.iter().enumerate() {
-        let Some(b) = b else { continue };
-        for e in &b.1 {
+    let places: Vec<(usize, &Body, &(u32, usize, usize))> = body.iter().enumerate().filter_map(|(c, b)| Some((c, b.as_ref()?))).flat_map(|(c, b)| b.1.iter().map(move |e| (c, b, e))).collect();
+    let found: Vec<Vec<((usize, u32, String, f64), Body)>> = places
+        .into_par_iter()
+        .map(|(c, b, e)| {
+            let mut out = vec![];
             let mine = &b.0[e.1..e.2];
             let mut seen: AHashSet<Vec<u8>> = AHashSet::new();
             seen.insert(mine.to_vec());
@@ -250,12 +252,16 @@ fn changes(db: &Db, pairs: &[Pair], copies: &[Copy], paths: &[Vec<(usize, f64)>]
                         w.extend_from_slice(&b.0[e.2..]);
                         let shift = |p: usize| if p >= e.2 { p - (e.2 - e.1) + s.len() } else { p };
                         let ex = b.1.iter().map(|q| if q.0 == e.0 { (q.0, q.1, q.1 + s.len()) } else { (q.0, shift(q.1), shift(q.2)) }).collect();
-                        from.push((c, e.0, format!("exon {} bases {} to {} as in {}", e.0, d[i].0 + 1, d[j].1.max(d[i].0 + 1), copies[o].allele), first));
-                        seqs.push((w, ex));
+                        out.push(((c, e.0, format!("exon {} bases {} to {} as in {}", e.0, d[i].0 + 1, d[j].1.max(d[i].0 + 1), copies[o].allele), first), (w, ex)));
                     }
                 }
             }
-        }
+            out
+        })
+        .collect();
+    for (f, s) in found.into_iter().flatten() {
+        from.push(f);
+        seqs.push(s);
     }
     // pairs of the called copies
     let mates: Vec<[&[u8]; 2]> = pairs.iter().map(|p| [p.seq[0].as_slice(), p.seq[1].as_slice()]).collect();

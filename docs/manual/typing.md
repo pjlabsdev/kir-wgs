@@ -100,5 +100,5 @@ again to get the present method. `KIR_PANEL=0` does the same with a present data
 
 ## Time and memory
 
-A 30x genome as BAM/CRAM: reading the KIR window takes a few seconds; typing about 30 s with 4
+A 30x genome as BAM/CRAM: reading the KIR window takes a few seconds; typing about 10 s with 4
 threads. Whole-genome FASTQ files are read completely, which takes longer than a BAM.

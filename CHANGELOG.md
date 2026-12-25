@@ -19,7 +19,7 @@
   | 264 check | 4193 -> 4205 of 4224 | 4756 -> 4916 of 4974 | 26 of 3825 -> 3 of 4272 | 220 -> 73 (T1K 320) | 215 -> 74 (T1K 383) |
   | 61 unseen | 974 -> 976 of 976 | 1102 -> 1142 of 1162 | 15 of 895 -> 6 of 1000 | 63 -> 24 (T1K 74) | 67 -> 24 (T1K 95) |
 
-  Before: the method of 1.0.0 against the same truth and IPD-KIR 2.16.0 (`validation/results/method-1.0`). Run time 12.7 s wall, 37.6 s CPU, 776 MB (T1K 19.8 s, 67.0 s, 776 MB; `validation/results/timing`).
+  Before: the method of 1.0.0 against the same truth and IPD-KIR 2.16.0 (`validation/results/method-1.0`). Run time 8.4 s wall, 28.0 s CPU, 798 MB (T1K 23.5 s, 81.2 s, 776 MB; `validation/results/timing`).
 
   Lower depth, 10 development samples, new method: copy number right for 160 of 160 genes at 30x, 15x and 10x; certain at 3 digits 158, 103 and 61 copies, none wrong; distinct 3-digit alleles found 161, 161 and 160 of 162 (`validation/results/depth`).
 
@@ -38,7 +38,12 @@
   | 264 check | 16 of 4320 -> 3 of 4272 | 20 of 4068 -> 8 of 4035 | 4913 -> 4916 of 4974 | 77 -> 74 |
   | 61 unseen | 6 of 994 -> 6 of 1000 | 6 of 946 -> 6 of 949 | 1142 -> 1142 of 1162 | 24 -> 24 |
 
-  Before: the version with the haplotype panel but without these steps, same truth. Copy number is unchanged. The unseen samples were measured once with the version frozen before `KIR_RARE_PAIR`: the steps up to then changed none of their wrong statements. `KIR_RARE_PAIR` takes the certainty from 4 of these 6 and from 7 right names of all 403 samples. The steps cost run time (see the table above: 8.9 s wall before them).
+  Before: the version with the haplotype panel but without these steps, same truth. Copy number is unchanged. The unseen samples were measured once with the version frozen before `KIR_RARE_PAIR`: the steps up to then changed none of their wrong statements. `KIR_RARE_PAIR` takes the certainty from 4 of these 6 and from 7 right names of all 403 samples. The steps cost run time (8.9 s wall before them, 12.7 s with them), which the next point wins back.
+- **Faster, with the same results.** 13.1 s -> 8.4 s wall, 38.7 s -> 28.0 s CPU, 778 MB -> 798 MB (5 samples, 3 runs each, 4 threads, both versions and T1K in turn on the same machine; T1K 23.5 s, 81.2 s, 776 MB). `.tsv` and `.json` are byte-identical on all 525 samples compared (403 of the sets above and 122 new ones), and with 1 and 4 threads (5 samples):
+  - reads are aligned to the pieces of the alleles four texts at a time (AVX2 where the processor has it, the same code otherwise);
+  - sets of copies are searched ahead on all threads; what comes behind an improvement is searched again, so the order and the result stay those of one by one;
+  - the matrices of the gene groups and the search for gene conversions run on all threads;
+  - the two FASTQ files are read ahead by a thread each, and the 31-mers of the pairs are looked up on all threads.
 - The start file and the manual use IPD-KIR 2.16.0 (2352 alleles, 48 more than 2.15.0); `kir-wgs --check-db` also prints the revision of the database.
 - `kir-wgs-validate truth` and `eval`: entries that start late or stop early are completed as in the database, and a copy that has all that such an entry holds counts as this allele; where two assignments of calls to true copies are equally good, the one with fewer wrong certain statements counts (HG01243).
 - `kir-wgs-validate truth`: gene copies are searched in windows and again beside every copy found, so two copies of a gene on one contig are both in the truth table (for example KIR2DL4 and KIR3DL1 of HG02630); part of the copy-number "errors" of 1.0.0 were gaps of the truth. New command `kir-wgs-validate panel`.

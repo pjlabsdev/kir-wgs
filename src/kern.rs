@@ -1,5 +1,5 @@
 //! Reads x sequences matrix of summed mate semi-global edit distances; 999 = mate without
-//! alignment. Taken over unchanged from hla-wgs (src/kern.rs, main 1954283).
+//! alignment. `raw` is taken over unchanged from hla-wgs (src/kern.rs, main 1954283).
 use rayon::prelude::*;
 
 const K: usize = 15;
@@ -494,6 +494,121 @@ impl Pieces {
 
 const SIDE: usize = 32; // text on each side of the window (indel room)
 
+/// symbol behind the end of a shorter text of a batch: matches nothing, so no alignment gets better by it
+/// (D(i, j + 1) = D(i, j) + 1 at best)
+const PAD: u8 = 5;
+const LANES: usize = 4;
+
+/// match vectors as in peq_of, by symbol, with an empty row for PAD
+fn peq_flat(q: &[u8], w: usize, peq: &mut Vec<[u64; 8]>) {
+    peq.clear();
+    peq.resize(w, [0; 8]);
+    for (i, &c) in q.iter().enumerate() {
+        let (b, bit) = (i / 64, 1u64 << (i % 64));
+        if c > 3 {
+            peq[b][..4].iter_mut().for_each(|v| *v |= bit);
+        } else {
+            peq[b][c as usize] |= bit;
+        }
+    }
+    for i in q.len()..64 * w {
+        peq[w - 1][..4].iter_mut().for_each(|v| *v |= 1 << (i % 64));
+    }
+    peq.iter_mut().for_each(|v| v[4] = !0);
+}
+
+/// myers_peq for LANES texts at once, W words per column. The carries between the words are kept as
+/// bits, so that the lanes have no branches and the loop vectorises.
+#[inline(always)]
+fn myers_lanes<const W: usize>(peq: &[[u64; 8]], m: usize, text: &[[u8; LANES]]) -> [u32; LANES] {
+    let peq: &[[u64; 8]; W] = peq.try_into().unwrap();
+    let mut pv = [[!0u64; LANES]; W];
+    let mut mv = [[0u64; LANES]; W];
+    let mut score = [m as i64; LANES];
+    let mut best = score;
+    let last = (m - 1) % 64;
+    for t in text {
+        let mut up = [0u64; LANES];
+        let mut down = [0u64; LANES];
+        for b in 0..W {
+            let mut eq = [0u64; LANES];
+            for l in 0..LANES {
+                eq[l] = peq[b][(t[l] & 7) as usize];
+            }
+            let (p, n) = (&mut pv[b], &mut mv[b]);
+            for l in 0..LANES {
+                let xv = eq[l] | n[l];
+                let e = eq[l] | down[l];
+                let xh = ((e & p[l]).wrapping_add(p[l]) ^ p[l]) | e;
+                let ph = n[l] | !(xh | p[l]);
+                let mh = p[l] & xh;
+                if b == W - 1 {
+                    score[l] += ((ph >> last) & 1) as i64 - ((mh >> last) & 1) as i64;
+                }
+                let (u, d) = (ph >> 63, mh >> 63);
+                let ph = (ph << 1) | up[l];
+                let mh = (mh << 1) | down[l];
+                p[l] = mh | !(xv | ph);
+                n[l] = ph & xv;
+                (up[l], down[l]) = (u, d);
+            }
+        }
+        for l in 0..LANES {
+            best[l] = if score[l] < best[l] { score[l] } else { best[l] };
+        }
+    }
+    best.map(|x| x as u32)
+}
+
+/// costs of a pattern against many texts, as from myers_peq
+fn costs(q: &[u8], peq: &mut Vec<[u64; 8]>, texts: &[&[u8]], lanes: &mut Vec<[u8; LANES]>, out: &mut Vec<u32>) {
+    let w = q.len().div_ceil(64);
+    out.clear();
+    if w > 4 {
+        let peq = peq_of(q);
+        out.extend(texts.iter().map(|t| myers_peq(&peq, q.len(), t)));
+        return;
+    }
+    peq_flat(q, w, peq);
+    for ch in texts.chunks(LANES) {
+        lanes.clear();
+        lanes.resize(ch.iter().map(|t| t.len()).max().unwrap_or(0), [PAD; LANES]);
+        for (l, t) in ch.iter().enumerate() {
+            for (x, &c) in lanes.iter_mut().zip(*t) {
+                x[l] = c;
+            }
+        }
+        let r = gc_sys::with_avx2(
+            #[inline(always)]
+            || match w {
+                1 => myers_lanes::<1>(peq, q.len(), lanes),
+                2 => myers_lanes::<2>(peq, q.len(), lanes),
+                3 => myers_lanes::<3>(peq, q.len(), lanes),
+                _ => myers_lanes::<4>(peq, q.len(), lanes),
+            },
+        );
+        out.extend_from_slice(&r[..ch.len()]);
+    }
+}
+
+/// work space of one thread for `pieces`
+#[derive(Default)]
+struct Work<'a> {
+    /// per piece and strand: first diagonal seen and the k-mers on it
+    first: Vec<(i32, u32)>,
+    /// pieces with a k-mer, and the k-mers on other diagonals
+    seen: Vec<u32>,
+    more: Vec<(u32, i32)>,
+    texts: Vec<&'a [u8]>,
+    /// (piece, text)
+    uses: Vec<(u32, u32)>,
+    known: ahash::AHashMap<&'a [u8], u32>,
+    peq: Vec<[u64; 8]>,
+    lanes: Vec<[u8; LANES]>,
+    cost: Vec<u32>,
+    best: Vec<u16>,
+}
+
 /// the matrix of `raw` over the distinct pieces of the targets
 pub fn pieces(reads: &[[&[u8]; 2]], seqs: &[&[u8]]) -> Vec<u16> {
     let seqs: Vec<Vec<u8>> = seqs.par_iter().map(|s| s.iter().map(|&c| code(c)).collect()).collect();
@@ -501,49 +616,83 @@ pub fn pieces(reads: &[[&[u8]; 2]], seqs: &[&[u8]]) -> Vec<u16> {
     let longest = reads.iter().flat_map(|m| m.iter().map(|x| x.len())).max().unwrap_or(0);
     let px = Pieces::new(&seqs, longest + SIDE);
     let mut out = vec![0u16; reads.len() * nt];
-    out.par_chunks_mut(nt.max(1)).zip(reads.par_iter()).for_each(|(row, mates)| {
-        let mut h: Vec<(u32, u8, i32)> = vec![];
+    let fresh = || Work { first: vec![(0, 0); px.text.len()], ..Default::default() };
+    out.par_chunks_mut(nt.max(1)).zip(reads.par_iter()).for_each_init(fresh, |w, (row, mates)| {
         for m in mates.iter() {
             if m.is_empty() {
                 continue;
             }
             let m: Vec<u8> = m.iter().map(|&c| code(c)).collect();
             let rc = revcomp(&m);
-            let q = [m.as_slice(), rc.as_slice()];
-            h.clear();
-            for (st, q) in q.iter().enumerate() {
+            w.best.clear();
+            w.best.resize(nt, NOHIT);
+            for q in [m.as_slice(), rc.as_slice()] {
+                w.seen.clear();
+                w.more.clear();
                 let mut i = 0;
                 while i + K <= q.len() {
                     if let Some(&(a, n)) = kmer_at(q, i).and_then(|k| px.at.get(&k)) {
-                        h.extend(px.hits[a as usize..(a + n) as usize].iter().map(|x| (x.0, st as u8, x.1 as i32 - i as i32)));
+                        for &(p, x) in &px.hits[a as usize..(a + n) as usize] {
+                            let d = x as i32 - i as i32;
+                            let f = &mut w.first[p as usize];
+                            if f.1 == 0 {
+                                *f = (d, 1);
+                                w.seen.push(p);
+                            } else if f.0 == d {
+                                f.1 += 1;
+                            } else {
+                                w.more.push((p, d));
+                            }
+                        }
                     }
                     i += STEP;
                 }
-            }
-            h.sort_unstable();
-            let peq = [peq_of(&m), peq_of(&rc)];
-            let mut cache: ahash::AHashMap<(u8, &[u8]), u32> = ahash::AHashMap::new();
-            let mut best = vec![NOHIT; nt];
-            for g in h.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
-                let (p, st) = (g[0].0 as usize, g[0].1);
-                // the two diagonals with most k-mers, SIDE / 2 or more apart
-                let mut d: Vec<(usize, i32)> = g.chunk_by(|a, b| a.2 == b.2).map(|x| (x.len(), x[0].2)).collect();
-                d.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-                let second = d.iter().find(|x| (x.1 - d[0].1).unsigned_abs() as usize >= SIDE / 2).copied();
-                let mut c = u32::MAX;
-                for (_, d) in std::iter::once(d[0]).chain(second) {
-                    let x = &px.text[p];
-                    let w = &x[(d - SIDE as i32).max(0) as usize..((d + (m.len() + SIDE) as i32) as usize).min(x.len())];
-                    c = c.min(*cache.entry((st, w)).or_insert_with(|| myers_peq(&peq[st as usize], m.len(), w)));
+                if w.seen.is_empty() {
+                    continue;
                 }
-                if c <= MAXED {
-                    for &t in &px.targets[p] {
-                        let b = &mut best[t as usize];
-                        *b = (*b).min(c as u16);
+                w.uses.clear();
+                w.texts.clear();
+                w.known.clear();
+                let mut add = |p: u32, d: i32| {
+                    let x = &px.text[p as usize];
+                    let t = &x[(d - SIDE as i32).max(0) as usize..((d + (m.len() + SIDE) as i32) as usize).min(x.len())];
+                    let id = *w.known.entry(t).or_insert_with(|| {
+                        w.texts.push(t);
+                        w.texts.len() as u32 - 1
+                    });
+                    w.uses.push((p, id));
+                };
+                // the two diagonals with most k-mers, SIDE / 2 or more apart; most pieces have only one
+                w.more.sort_unstable();
+                for g in w.more.chunk_by(|a, b| a.0 == b.0) {
+                    let f = &mut w.first[g[0].0 as usize];
+                    let mut d: Vec<(usize, i32)> = g.chunk_by(|a, b| a.1 == b.1).map(|x| (x.len(), x[0].1)).collect();
+                    d.push((f.1 as usize, f.0));
+                    f.1 = 0;
+                    d.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+                    add(g[0].0, d[0].1);
+                    if let Some(x) = d.iter().find(|x| (x.1 - d[0].1).unsigned_abs() as usize >= SIDE / 2) {
+                        add(g[0].0, x.1);
+                    }
+                }
+                for &p in &w.seen {
+                    let f = std::mem::take(&mut w.first[p as usize]);
+                    if f.1 > 0 {
+                        add(p, f.0);
+                    }
+                }
+                costs(q, &mut w.peq, &w.texts, &mut w.lanes, &mut w.cost);
+                for &(p, x) in &w.uses {
+                    let c = w.cost[x as usize];
+                    if c <= MAXED {
+                        for &t in &px.targets[p as usize] {
+                            let b = &mut w.best[t as usize];
+                            *b = (*b).min(c as u16);
+                        }
                     }
                 }
             }
-            for (r, b) in row.iter_mut().zip(&best) {
+            for (r, b) in row.iter_mut().zip(&w.best) {
                 *r = r.saturating_add(*b);
             }
         }
@@ -589,6 +738,45 @@ mod tests {
             for (k, _) in b.at.iter() {
                 assert_eq!(a.get(*k), b.get(*k));
             }
+        }
+    }
+
+    /// several texts at once cost what each costs alone: all lengths of read and text, unknown bases on
+    /// both sides, more and fewer texts than lanes
+    #[test]
+    fn lanes_equal_single_texts() {
+        let mut x: u64 = 23;
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let (mut peq, mut lanes, mut got) = (vec![], vec![], vec![]);
+        for case in 0..400usize {
+            let m = 1 + (rnd() as usize) % 300;
+            let q: Vec<u8> = (0..m).map(|_| if rnd() % 80 == 0 { 4 } else { (rnd() % 4) as u8 }).collect();
+            let texts: Vec<Vec<u8>> = (0..case % 11)
+                .map(|_| {
+                    let mut t: Vec<u8> = (0..rnd() % 40).map(|_| (rnd() % 4) as u8).collect();
+                    t.extend_from_slice(&q);
+                    for _ in 0..rnd() % 20 {
+                        let i = (rnd() as usize) % t.len();
+                        match rnd() % 3 {
+                            0 if t.len() > 1 => { t.remove(i); }
+                            1 => t.insert(i, (rnd() % 5) as u8),
+                            _ => t[i] = (rnd() % 5) as u8,
+                        }
+                    }
+                    t.truncate(1 + (rnd() as usize) % (t.len() + 60));
+                    t.extend((0..rnd() % 40).map(|_| (rnd() % 5) as u8));
+                    t
+                })
+                .collect();
+            let v: Vec<&[u8]> = texts.iter().map(|t| t.as_slice()).collect();
+            costs(&q, &mut peq, &v, &mut lanes, &mut got);
+            let one = peq_of(&q);
+            assert_eq!(got, v.iter().map(|t| myers_peq(&one, m, t)).collect::<Vec<_>>(), "read of {m}");
         }
     }
 
