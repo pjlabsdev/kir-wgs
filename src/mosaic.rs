@@ -850,6 +850,17 @@ impl<'a> Model<'a> {
             let v: Vec<([usize; 2], Vec<usize>)> = self.fresh_two(s, set, self.margin + SETTLE).into_iter().map(|(_, j)| (j, vec![r[0].class[j[0]], r[1].class[j[1]]])).filter(|x| !out.iter().any(|o| o.1 == x.1)).take(FRESH).collect();
             out.extend(v.into_par_iter().filter_map(|(j, c)| { let (v, t) = self.from(s, set, &j); (v > best - self.margin).then_some((v, c, t)) }).collect::<Vec<_>>());
         }
+        if std::env::var("KIR_NEAR_DEBUG").is_ok() {
+            let parts = |t: &State| gs.iter().map(|&g| (self.prior(t, g), t.haps[g].iter().map(|h| h.cost).sum::<f64>())).fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+            let seen = |g: usize, c: usize| { let r = self.g(g); r.of[c].iter().filter_map(|&j| r.g.db.alleles[r.g.cand[j]].panel.as_ref()).map(|p| p.src.len()).sum::<usize>() };
+            let p0 = parts(s);
+            for (v, c, t) in &out {
+                let p = parts(t);
+                let nm = |c: &[usize]| set.iter().zip(c).map(|(x, &c)| format!("{}:{}:{}:{}", x.1, self.g(x.0).name(c), seen(x.0, c), self.gone(x.0, c) as u8)).collect::<Vec<_>>().join(",");
+                eprintln!("NR\t{}\t{}\t{:.2}\t{:.2}\t{:.2}\t{:.2}\t{}", nm(&now), nm(c), v - best, (v - p.0 + p.1) - (best - p0.0 + p0.1), p.0 - p0.0, p0.1 - p.1, (gs.len() == 1 && self.phased(gs[0], &now, c)) as u8);
+            }
+            eprintln!("NRS\t{}", now.len());
+        }
         let top = out.iter().map(|x| x.0).fold(f64::MIN, f64::max);
         let better = if top > best + 0.1 { out.iter().find(|x| x.0 == top).map(|x| x.2.clone()) } else { None };
         (out.into_iter().map(|x| x.1).collect(), better)
